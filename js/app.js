@@ -1,5 +1,5 @@
 /* ==========================================================================
-   WerkstattLabelGenerator v3.7 — JavaScript Engine mit Skalierungs-Reglern
+   WerkstattLabelGenerator v3.8 — JavaScript Engine mit Skalierungs-Reglern
    ========================================================================== */
 
 // Schutz gegen Einbetten in fremde Seiten (Clickjacking). GitHub Pages kann keinen
@@ -26,6 +26,7 @@ const MAX_CSV_ROWS = 1000;
 const MAX_IMAGE_BYTES = 30 * 1024 * 1024;
 const MAX_SVG_BYTES = 500 * 1024;
 const MAX_BACKUP_BYTES = 25 * 1024 * 1024;
+const MAX_IMAGE_PIXELS = 60 * 1000 * 1000; // Schutz vor "Dekompressionsbomben" (winzige Datei, riesiges Bild)
 
 function formatMb(bytes) {
   return (bytes / (1024 * 1024)).toLocaleString("de-DE", { maximumFractionDigits: 1 }) + " MB";
@@ -124,6 +125,12 @@ function showToast(message, type = "info") {
     toast.style.transition = "opacity 0.25s";
     setTimeout(() => toast.remove(), 260);
   }, 3000);
+}
+
+// Nur eigene Schlüssel zulassen: Werte wie "__proto__" oder "constructor" aus CSV/Backup
+// würden sonst auf Object.prototype zeigen und das Rendern abstürzen lassen
+function hasKey(obj, key) {
+  return typeof key === "string" && Object.prototype.hasOwnProperty.call(obj, key);
 }
 
 function escapeHtml(str) {
@@ -407,7 +414,7 @@ function generateCustomBannerSvg(spec, W) {
   const sp = spec || currentBannerSpec();
   const tText = (sp.text || "MEINE WERKSTATT").trim();
   const sText = (sp.sub || "PROFI INVENTAR").trim();
-  const pKey = palettes[sp.palette] ? sp.palette : "yellow";
+  const pKey = hasKey(palettes, sp.palette) ? sp.palette : "yellow";
   const sStyle = sp.style || "industrial";
   const pal = palettes[pKey];
 
@@ -429,17 +436,19 @@ function generateCustomBannerSvg(spec, W) {
   }
 
   // Untertitel zuerst, der Haupttext bekommt den Rest der Breite
-  const showSub = W >= 900 && sText.length > 0;
-  const sub = fitBannerText(sText, 32, 3, 0.62, Math.min(420, W * 0.35), 0.55);
-  const mainMax = Math.max(220, W - 45 - 50 - (showSub ? sub.width + 40 : 0));
-  const main = fitBannerText(tText, 82, letterSpacing, charFactor, mainMax, 0.5);
+  const L = layoutBannerTexts(W, W - 45 - 50,
+    { text: tText, size: 124, spacing: letterSpacing, cf: charFactor },
+    { text: sText, size: 44, spacing: 3, cf: 0.66, gap: 70 });
+  const main = L.main;
+  const sub = L.sub;
+  const showSub = L.showSub;
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} 220" width="${W}" height="220">
     <rect width="${W}" height="220" fill="${pal.bg}"/>
     <polygon points="${W - 300},0 ${W},0 ${W},220 ${W - 390},220" fill="${pal.accent}" opacity="0.25"/>
     <rect x="0" y="198" width="${W}" height="22" fill="${pal.accent}"/>
-    <text x="50" y="128" fill="${pal.fg}" font-family="${fontFamily}" font-weight="900" font-size="${main.size}" letter-spacing="${letterSpacing}"${main.attrs}>${escapeHtml(tText)}</text>
-    ${showSub ? `<text x="${W - 45}" y="122" fill="${pal.fg}" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="${sub.size}" letter-spacing="3" text-anchor="end" opacity="0.9"${sub.attrs}>${escapeHtml(sText)}</text>` : ""}
+    <text x="50" y="${Math.round(99 + main.size * 0.36)}" fill="${pal.fg}" font-family="${fontFamily}" font-weight="900" font-size="${main.size}" letter-spacing="${letterSpacing}"${main.attrs}>${escapeHtml(tText)}</text>
+    ${showSub ? `<text x="${W - 45}" y="${Math.round(99 + sub.size * 0.36)}" fill="${pal.fg}" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="${sub.size}" letter-spacing="3" text-anchor="end" opacity="0.9"${sub.attrs}>${escapeHtml(sText)}</text>` : ""}
   </svg>`;
   return "data:image/svg+xml;utf8," + encodeURIComponent(svg);
 }
@@ -469,6 +478,15 @@ function bannerSeed(text) {
   return h + 1;
 }
 
+// Platz aufteilen: Untertitel nur zeigen, wenn der Titel dabei mindestens 80 % seiner Größe behält
+function layoutBannerTexts(W, avail, title, sub) {
+  const titleNat = fitBannerText(title.text, title.size, title.spacing, title.cf, Infinity, 1).width;
+  const subFit = fitBannerText(sub.text, sub.size, sub.spacing, sub.cf, Math.max(160, W * 0.42), 0.6);
+  const showSub = sub.text.length > 0 && avail - (subFit.width + sub.gap) >= titleNat * 0.8;
+  const main = fitBannerText(title.text, title.size, title.spacing, title.cf, Math.max(160, avail - (showSub ? subFit.width + sub.gap : 0)), 0.45);
+  return { main: main, sub: subFit, showSub: showSub };
+}
+
 function svgDataUrl(svg) {
   return "data:image/svg+xml;utf8," + encodeURIComponent(svg);
 }
@@ -477,14 +495,17 @@ function svgDataUrl(svg) {
 function createWoodBannerSvg(titleText, subText, W) {
   W = Math.round(W || 1200);
   const seed = bannerSeed(titleText);
-  const showSaw = W >= 620;
-  const showSub = W >= 900;
-  const textEnd = showSaw ? W - 210 : W - 40;
-  const sub = fitBannerText(subText, 24, 6, 0.66, 340, 0.6);
-  const main = fitBannerText(titleText, 80, 4, 0.72, Math.max(220, textEnd - 56 - (showSub ? sub.width + 40 : 0)), 0.5);
-  const teeth = Array.from({ length: 16 }, (_, i) => {
-    const a = (i * 22.5 * Math.PI) / 180;
-    return `<path d="M${(40 * Math.cos(a)).toFixed(1)} ${(40 * Math.sin(a)).toFixed(1)} L${(50 * Math.cos(a + 0.2)).toFixed(1)} ${(50 * Math.sin(a + 0.2)).toFixed(1)}"/>`;
+  const showSaw = W >= 900;
+  const textEnd = showSaw ? W - 200 : W - 40;
+  const L = layoutBannerTexts(W, textEnd - 56,
+    { text: titleText, size: 120, spacing: 3, cf: 0.72 },
+    { text: subText, size: 40, spacing: 4, cf: 0.68, gap: 60 });
+  const main = L.main;
+  const sub = L.sub;
+  const showSub = L.showSub;
+  const teeth = Array.from({ length: 18 }, (_, i) => {
+    const a = (i * 20 * Math.PI) / 180;
+    return `<path d="M${(54 * Math.cos(a)).toFixed(1)} ${(54 * Math.sin(a)).toFixed(1)} L${(68 * Math.cos(a + 0.2)).toFixed(1)} ${(68 * Math.sin(a + 0.2)).toFixed(1)}"/>`;
   }).join("");
   const ticks = Array.from({ length: Math.ceil(W / 10) }, (_, i) => {
     const h = i % 10 === 0 ? 16 : (i % 5 === 0 ? 11 : 6);
@@ -506,10 +527,10 @@ function createWoodBannerSvg(titleText, subText, W) {
   <ellipse cx="${Math.round(W * 0.58)}" cy="62" rx="26" ry="9" fill="#6b3f1a" opacity="0.35"/>
   <rect width="${W}" height="190" fill="url(#v)"/>
   <rect width="${W}" height="3" fill="#f0c98f" opacity="0.6"/>
-  <text x="56" y="124" fill="#3b1f0b" opacity="0.92" font-family="Georgia, Times New Roman, serif" font-weight="700" font-size="${main.size}" letter-spacing="4"${main.attrs}>${escapeHtml(titleText)}</text>
-  ${showSub ? `<text x="${textEnd}" y="120" fill="#3b1f0b" opacity="0.78" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="${sub.size}" letter-spacing="6" text-anchor="end"${sub.attrs}>${escapeHtml(subText)}</text>` : ""}
-  ${showSaw ? `<g transform="translate(${W - 110},100)" fill="none" stroke="#3b1f0b" stroke-width="5" stroke-linecap="round" opacity="0.8">
-    <circle r="40"/><circle r="7" fill="#3b1f0b"/>${teeth}
+  <text x="56" y="${Math.round(95 + main.size * 0.36)}" fill="#3b1f0b" opacity="0.95" font-family="Georgia, Times New Roman, serif" font-weight="700" font-size="${main.size}" letter-spacing="3"${main.attrs}>${escapeHtml(titleText)}</text>
+  ${showSub ? `<text x="${textEnd}" y="${Math.round(95 + sub.size * 0.36)}" fill="#3b1f0b" opacity="0.88" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="${sub.size}" letter-spacing="4" text-anchor="end"${sub.attrs}>${escapeHtml(subText)}</text>` : ""}
+  ${showSaw ? `<g transform="translate(${W - 110},95)" fill="none" stroke="#3b1f0b" stroke-width="6" stroke-linecap="round" opacity="0.85">
+    <circle r="54"/><circle r="9" fill="#3b1f0b"/>${teeth}
   </g>` : ""}
   <rect y="190" width="${W}" height="30" fill="url(#st)"/>
   <rect y="190" width="${W}" height="2" fill="#6b7280"/>
@@ -520,14 +541,17 @@ function createWoodBannerSvg(titleText, subText, W) {
 // Entwurf B: komplett Anthrazit mit Bernstein-Akzent und Maßband-Skala
 function createGraphiteBannerSvg(titleText, subText, W) {
   W = Math.round(W || 1200);
-  const showSub = W >= 900;
-  const sub = fitBannerText(subText, 22, 6, 0.66, 340, 0.6);
-  const main = fitBannerText(titleText, 78, 3, 0.68, Math.max(220, W - 40 - 76 - (showSub ? sub.width + 110 : 0)), 0.5);
-  const tickCount = Math.min(52, Math.max(0, Math.floor((W - 260) / 9)));
+  const L = layoutBannerTexts(W, W - 40 - 70,
+    { text: titleText, size: 128, spacing: 2, cf: 0.66 },
+    { text: subText, size: 44, spacing: 4, cf: 0.68, gap: 150 });
+  const main = L.main;
+  const sub = L.sub;
+  const showSub = L.showSub;
+  const tickCount = showSub ? Math.min(60, Math.max(0, Math.floor((sub.width + 90) / 9))) : 0;
   const tickStart = W - 40 - tickCount * 9;
   const ticks = Array.from({ length: tickCount }, (_, i) => {
-    const h = i % 10 === 0 ? 22 : (i % 5 === 0 ? 14 : 8);
-    return `<rect x="${tickStart + i * 9}" y="${208 - h}" width="2" height="${h}" fill="#f0a830" opacity="0.55"/>`;
+    const h = i % 10 === 0 ? 16 : (i % 5 === 0 ? 11 : 6);
+    return `<rect x="${tickStart + i * 9}" y="${210 - h}" width="2" height="${h}" fill="#f0a830" opacity="0.5"/>`;
   }).join("");
   return svgDataUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} 220" width="${W}" height="220">
   <defs>
@@ -539,9 +563,9 @@ function createGraphiteBannerSvg(titleText, subText, W) {
   <rect x="${Math.max(0, W - 500)}" width="${Math.min(W, 500)}" height="220" fill="url(#dots)"/>
   <rect width="${W}" height="110" fill="url(#sh)"/>
   <rect x="0" y="0" width="14" height="220" fill="#f0a830"/>
-  <text x="76" y="120" fill="#f8fafc" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="${main.size}" letter-spacing="3"${main.attrs}>${escapeHtml(titleText)}</text>
-  ${showSub ? `<rect x="${Math.round(W - 40 - sub.width - 80)}" y="104" width="56" height="5" rx="2" fill="#f0a830"/>
-  <text x="${W - 40}" y="116" fill="#f0a830" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="${sub.size}" letter-spacing="6" text-anchor="end"${sub.attrs}>${escapeHtml(subText)}</text>` : ""}
+  <text x="70" y="${Math.round(108 + main.size * 0.36)}" fill="#f8fafc" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="${main.size}" letter-spacing="2"${main.attrs}>${escapeHtml(titleText)}</text>
+  ${showSub ? `<rect x="${Math.round(W - 40 - sub.width - 110)}" y="${Math.round(108 - 4)}" width="80" height="8" rx="3" fill="#f0a830"/>
+  <text x="${W - 40}" y="${Math.round(108 + sub.size * 0.36)}" fill="#f0a830" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="${sub.size}" letter-spacing="4" text-anchor="end"${sub.attrs}>${escapeHtml(subText)}</text>` : ""}
   ${ticks}
   <rect y="216" width="${W}" height="4" fill="#f0a830"/>
 </svg>`);
@@ -569,8 +593,8 @@ const manufacturers = {
 
 const bannerCache = {};
 function getThemeBanner(mKey, themeKey, W) {
-  const m = manufacturers[mKey] || manufacturers.neutral;
-  const theme = bannerThemes[themeKey] ? themeKey : "holz";
+  const m = hasKey(manufacturers, mKey) ? manufacturers[mKey] : manufacturers.neutral;
+  const theme = hasKey(bannerThemes, themeKey) ? themeKey : "holz";
   const id = `${theme}|${mKey}|${W}`;
   if (!bannerCache[id]) {
     const t = m.bannerTitle || m.name;
@@ -753,7 +777,7 @@ const formats = {
 function getActiveFormatDimensions() {
   const w = Math.min(500, Math.max(20, parseFloat(customWidth.value) || 210));
   const h = Math.min(350, Math.max(15, parseFloat(customHeight.value) || 74));
-  const preset = formats[boxType.value] || formats.custom;
+  const preset = hasKey(formats, boxType.value) ? formats[boxType.value] : formats.custom;
   return {
     key: boxType.value,
     label: boxType.value === "custom" ? "Freies Sondermaß" : preset.label,
@@ -1178,10 +1202,10 @@ function loadSettings() {
     const data = JSON.parse(raw);
     if (!data || typeof data !== "object") return;
 
-    if (data.manufacturer && manufacturers[data.manufacturer]) manufacturer.value = data.manufacturer;
-    if (data.bannerTheme && bannerThemes[data.bannerTheme]) bannerTheme.value = data.bannerTheme;
+    if (hasKey(manufacturers, data.manufacturer)) manufacturer.value = data.manufacturer;
+    if (hasKey(bannerThemes, data.bannerTheme)) bannerTheme.value = data.bannerTheme;
     if (data.boxType === "metabo") data.boxType = "metabox"; // Altlast aus v3.2
-    if (data.boxType && formats[data.boxType]) {
+    if (hasKey(formats, data.boxType)) {
       boxType.value = data.boxType;
       customWidth.value = data.customWidth || formats[data.boxType].widthMm;
       customHeight.value = data.customHeight || formats[data.boxType].heightMm;
@@ -1194,17 +1218,17 @@ function loadSettings() {
     if (data.bannerFitMode) bannerFitMode.value = data.bannerFitMode;
     if (data.bannerHeightRange) {
       bannerHeightRange.value = data.bannerHeightRange;
-      bannerHeightVal.textContent = data.bannerHeightRange;
+      bannerHeightVal.textContent = bannerHeightRange.value;
     }
     if (data.bannerPosYRange) {
       bannerPosYRange.value = data.bannerPosYRange;
-      bannerPosYVal.textContent = data.bannerPosYRange;
+      bannerPosYVal.textContent = bannerPosYRange.value;
     }
     if (data.imageFitMode) imageFitMode.value = data.imageFitMode;
     if (data.imageAlign) imageAlign.value = data.imageAlign;
     if (data.imageWidthRange) {
       imageWidthRange.value = data.imageWidthRange;
-      imageWidthVal.textContent = data.imageWidthRange;
+      imageWidthVal.textContent = imageWidthRange.value;
     }
 
     if (typeof data.showPhoto === "boolean") togglePhoto.checked = data.showPhoto;
@@ -1258,15 +1282,15 @@ function getCustomBanner(W) {
 function buildLabelElement(itemData) {
   const dim = getActiveFormatDimensions();
   const bannerW = bannerCanvasWidth(dim, parseInt(bannerHeightRange.value, 10) || 22);
-  const mKey = (itemData.manufacturer || "neutral").toLowerCase().trim();
-  const themeKey = bannerThemes[bannerTheme.value] ? bannerTheme.value : "holz";
-  const theme = bannerThemes[themeKey] || bannerThemes.holz;
+  const mKey = String(itemData.manufacturer || "neutral").toLowerCase().trim();
+  const themeKey = hasKey(bannerThemes, bannerTheme.value) ? bannerTheme.value : "holz";
+  const theme = bannerThemes[themeKey];
   const isCustom = mKey === "custom";
   const config = isCustom ? manufacturers.custom : {
-    name: (manufacturers[mKey] || manufacturers.neutral).name,
+    name: (hasKey(manufacturers, mKey) ? manufacturers[mKey] : manufacturers.neutral).name,
     color: theme.color,
     css: theme.css,
-    banner: getThemeBanner(manufacturers[mKey] ? mKey : "neutral", themeKey, bannerW)
+    banner: getThemeBanner(hasKey(manufacturers, mKey) ? mKey : "neutral", themeKey, bannerW)
   };
 
   let sizeClass = "size-wide";
@@ -1506,7 +1530,8 @@ function renderLabelsAndTable(sourceList) {
     const labelEl = buildLabelElement(itemData);
     sheet.appendChild(labelEl);
 
-    const mConfig = manufacturers[(itemData.manufacturer || "neutral").toLowerCase()] || manufacturers.neutral;
+    const mKeyRow = String(itemData.manufacturer || "neutral").toLowerCase();
+    const mConfig = hasKey(manufacturers, mKeyRow) ? manufacturers[mKeyRow] : manufacturers.neutral;
     const tr = document.createElement("tr");
     tr.innerHTML = `
       <td style="font-family:monospace;font-weight:700;color:var(--accent);">${escapeHtml(itemData.inventory)}</td>
@@ -1639,7 +1664,7 @@ function parseCsv(text) {
 function findManufacturerKey(value) {
   const v = String(value || "").toLowerCase().trim();
   if (!v) return "";
-  if (manufacturers[v]) return v;
+  if (hasKey(manufacturers, v)) return v;
   return Object.keys(manufacturers).find((k) => String(manufacturers[k].name || "").toLowerCase() === v)
   || Object.keys(manufacturers).find((k) => k !== "custom" && v.startsWith(String(manufacturers[k].name).toLowerCase() + " ")) || "";
 }
@@ -1804,10 +1829,10 @@ function renderSavedProjects() {
       title.value = p.title || "";
       inventory.value = p.inventory || "";
       setCategory(p.category || "Elektro");
-      if (p.manufacturer && manufacturers[p.manufacturer]) manufacturer.value = p.manufacturer;
-      if (p.bannerTheme && bannerThemes[p.bannerTheme]) bannerTheme.value = p.bannerTheme;
+      if (hasKey(manufacturers, p.manufacturer)) manufacturer.value = p.manufacturer;
+      if (hasKey(bannerThemes, p.bannerTheme)) bannerTheme.value = p.bannerTheme;
       if (p.boxType === "metabo") p.boxType = "metabox";
-      if (p.boxType && formats[p.boxType]) boxType.value = p.boxType;
+      if (hasKey(formats, p.boxType)) boxType.value = p.boxType;
       if (p.customWidth) customWidth.value = p.customWidth;
       if (p.customHeight) customHeight.value = p.customHeight;
       items.value = p.items || "";
@@ -1861,6 +1886,9 @@ saveBtn.addEventListener("click", function () {
   }
   renderSavedProjects();
   showToast(`Projekt „${project.title}“ ${dupIdx >= 0 ? "aktualisiert" : "gespeichert"}!`, "success");
+  if (isCsvMode) {
+    showToast("Hinweis: Gespeichert wurde das Etikett aus dem Editor, nicht die CSV-Liste. Die CSV-Datei selbst ist deine Sicherung.", "info");
+  }
 });
 
 exportBtn.addEventListener("click", async function () {
@@ -1884,7 +1912,7 @@ exportBtn.addEventListener("click", async function () {
     settings.uploadedImage = legacyImagePending;
   }
   const backup = {
-    version: "3.7",
+    version: "3.8",
     exportedAt: new Date().toISOString(),
     settings: settings,
     projects: readProjects()
@@ -1970,7 +1998,8 @@ backupFileInput.addEventListener("change", function (e) {
       if (hasSettings) {
         // Das Bild im Backup ersetzt das aktuelle (oder entfernt es, wenn das Backup keins enthält)
         legacyImagePending = "";
-        setUploadedImageBlob(backupImage ? dataUrlToBlob(backupImage) : null);
+        const rawBlob = backupImage ? dataUrlToBlob(backupImage) : null;
+        setUploadedImageBlob(rawBlob ? await downscaleImage(rawBlob, 900) : null);
         if (backupImage && !uploadedImageBlob) showToast("Bild im Backup ist beschädigt und wurde übersprungen.", "error");
         await persistUploadedImage();
       }
@@ -1988,21 +2017,29 @@ backupFileInput.addEventListener("change", function (e) {
 /* ==========================================
    Bilder Upload
 ========================================== */
-// Bild verkleinern und als Blob liefern (null, wenn die Datei kein lesbares Bild ist)
+// Bild verkleinern und als Blob liefern (null, wenn die Datei kein lesbares Bild ist).
+// SVG wird immer in PNG umgewandelt: SVG kann Skripte enthalten und soll nicht gespeichert werden.
 function downscaleImage(file, maxPx) {
   return new Promise((resolve) => {
-    if (file.type === "image/svg+xml") return resolve(file);
+    const isSvg = /^image\/svg\+xml/i.test(file.type);
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = function () {
       URL.revokeObjectURL(url);
-      const k = Math.min(1, maxPx / Math.max(img.width, img.height));
-      if (k === 1 && file.size < 300000) return resolve(file);
+      let w = img.naturalWidth || img.width;
+      let h = img.naturalHeight || img.height;
+      if (isSvg && (!w || !h)) {
+        w = maxPx;
+        h = maxPx;
+      }
+      if (!w || !h || w * h > MAX_IMAGE_PIXELS) return resolve(null);
+      const k = isSvg ? maxPx / Math.max(w, h) : Math.min(1, maxPx / Math.max(w, h));
+      if (!isSvg && k === 1 && file.size < 300000) return resolve(file);
       const c = document.createElement("canvas");
-      c.width = Math.max(1, Math.round(img.width * k));
-      c.height = Math.max(1, Math.round(img.height * k));
+      c.width = Math.max(1, Math.round(w * k));
+      c.height = Math.max(1, Math.round(h * k));
       const ctx = c.getContext("2d");
-      const keepAlpha = file.type === "image/png" || file.type === "image/webp" || file.type === "image/gif";
+      const keepAlpha = isSvg || file.type === "image/png" || file.type === "image/webp" || file.type === "image/gif";
       if (!keepAlpha) {
         ctx.fillStyle = "#ffffff";
         ctx.fillRect(0, 0, c.width, c.height);
@@ -2036,7 +2073,7 @@ photoUpload.addEventListener("change", async function (e) {
   }
   const blob = await downscaleImage(file, 900);
   if (!blob) {
-    showToast("Bild konnte nicht gelesen werden.", "error");
+    showToast("Bild konnte nicht gelesen werden oder ist zu groß (max. 60 Megapixel).", "error");
     photoUpload.value = "";
     return;
   }
@@ -2129,7 +2166,7 @@ imageWidthRange.addEventListener("input", function () {
 });
 
 boxType.addEventListener("change", function () {
-  const preset = formats[boxType.value];
+  const preset = hasKey(formats, boxType.value) ? formats[boxType.value] : null;
   if (preset && boxType.value !== "custom") {
     customWidth.value = preset.widthMm;
     customHeight.value = preset.heightMm;
@@ -2141,7 +2178,7 @@ boxType.addEventListener("change", function () {
 document.querySelectorAll(".quick-size-btn").forEach((btn) => {
   btn.addEventListener("click", function () {
     const presetKey = this.getAttribute("data-preset");
-    if (formats[presetKey]) {
+    if (hasKey(formats, presetKey)) {
       boxType.value = presetKey;
       customWidth.value = formats[presetKey].widthMm;
       customHeight.value = formats[presetKey].heightMm;
@@ -2202,14 +2239,18 @@ function applyPrintPage(showWarnings) {
 
   let mode = printMode.value;
   if (mode === "auto") {
-    if (w <= usable.a4p) mode = "a4p";
-    else if (w <= usable.a4l) mode = "a4l";
-    else if (w <= usable.a3l) mode = "a3l";
+    // Breite und Höhe müssen auf die Seite passen
+    if (w <= usable.a4p && h <= 297 - 2 * margin) mode = "a4p";
+    else if (w <= usable.a4l && h <= 210 - 2 * margin) mode = "a4l";
+    else if (w <= usable.a3l && h <= 297 - 2 * margin) mode = "a3l";
     else mode = "label";
   } else if (showWarnings && mode !== "label") {
     const limit = mode === "a4p" ? usable.a4p : usable.a4l;
+    const limitH = mode === "a4p" ? 297 - 2 * margin : 210 - 2 * margin;
     if (w > limit) {
       showToast(`Etikett (${w} mm) ist breiter als die druckbare Fläche (${limit} mm) und würde abgeschnitten. Wähle „A4 quer“ oder „Seitengröße = Etikettengröße“.`, "error");
+    } else if (h > limitH) {
+      showToast(`Etikett (${h} mm) ist höher als die druckbare Fläche (${limitH} mm) und würde abgeschnitten. Wähle „Seitengröße = Etikettengröße“.`, "error");
     }
   }
 
@@ -2217,7 +2258,7 @@ function applyPrintPage(showWarnings) {
   if (mode === "label") {
     css = `@page { size: ${w}mm ${h}mm; margin: 0; }`;
     if (showWarnings && printMode.value === "auto") {
-      showToast(`Etikett (${w} mm) ist für A3 zu breit: Druckseite wird so groß wie das Etikett.`, "info");
+      showToast(`Etikett (${w} × ${h} mm) passt auf kein A4/A3-Blatt: Druckseite wird so groß wie das Etikett.`, "info");
     }
   } else if (mode === "a4p") {
     css = `@page { size: A4 portrait; margin: ${margin}mm; }`;
@@ -2360,16 +2401,44 @@ window.addEventListener("appinstalled", () => {
   showToast("App installiert – läuft jetzt auch offline.", "success");
 });
 
+// Hinweisleiste mit Button: neue Version sofort laden (statt App schließen zu müssen)
+let updateRequested = false;
+function showUpdateBar(worker) {
+  if (document.getElementById("updateBar")) return;
+  const bar = document.createElement("div");
+  bar.id = "updateBar";
+  bar.className = "update-bar";
+  const text = document.createElement("span");
+  text.textContent = "Eine neue Version ist verfügbar.";
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.textContent = "Jetzt aktualisieren";
+  btn.addEventListener("click", () => {
+    saveSettings();
+    btn.disabled = true;
+    updateRequested = true;
+    worker.postMessage({ type: "SKIP_WAITING" });
+  });
+  bar.append(text, btn);
+  document.body.appendChild(bar);
+}
+
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
   window.addEventListener("load", () => {
+    let reloading = false;
+    // Nur nach Klick auf „Jetzt aktualisieren“ neu laden (nicht beim ersten Einrichten des Offline-Speichers)
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (reloading || !updateRequested) return;
+      reloading = true;
+      window.location.reload();
+    });
     navigator.serviceWorker.register("sw.js").then((reg) => {
+      if (reg.waiting && navigator.serviceWorker.controller) showUpdateBar(reg.waiting);
       reg.addEventListener("updatefound", () => {
         const sw = reg.installing;
         if (!sw) return;
         sw.addEventListener("statechange", () => {
-          if (sw.state === "installed" && navigator.serviceWorker.controller) {
-            showToast("Update verfügbar – App neu starten, um es zu laden.", "info");
-          }
+          if (sw.state === "installed" && navigator.serviceWorker.controller) showUpdateBar(sw);
         });
       });
     }).catch((err) => console.warn("Service Worker nicht registriert:", err));
