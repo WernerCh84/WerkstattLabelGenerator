@@ -2,6 +2,39 @@
    WerkstattLabelGenerator v3.6 — JavaScript Engine mit Skalierungs-Reglern
    ========================================================================== */
 
+// Schutz gegen Einbetten in fremde Seiten (Clickjacking). GitHub Pages kann keinen
+// frame-ancestors-Header senden, und im meta-CSP wirkt er nicht. Darum hier: Ist die App
+// in einem fremden Rahmen geöffnet, wird statt der App nur ein Link angezeigt.
+if (window.top !== window.self) {
+  document.body.textContent = "";
+  const note = document.createElement("p");
+  note.style.cssText = "font:16px system-ui,sans-serif;padding:24px;color:#e2e8f0;background:#111315;margin:0;min-height:100vh;";
+  const link = document.createElement("a");
+  link.href = window.location.href;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.style.color = "#facc15";
+  link.textContent = "WerkstattLabel in eigenem Fenster öffnen";
+  note.append("Diese App läuft nicht eingebettet in anderen Seiten. ", link);
+  document.body.appendChild(note);
+  throw new Error("WerkstattLabel: Einbettung in fremde Seite blockiert");
+}
+
+// Obergrenzen für Dateien, damit große Dateien den Browser nicht lahmlegen
+const MAX_CSV_BYTES = 5 * 1024 * 1024;
+const MAX_CSV_ROWS = 1000;
+const MAX_IMAGE_BYTES = 30 * 1024 * 1024;
+const MAX_SVG_BYTES = 500 * 1024;
+const MAX_BACKUP_BYTES = 25 * 1024 * 1024;
+
+function formatMb(bytes) {
+  return (bytes / (1024 * 1024)).toLocaleString("de-DE", { maximumFractionDigits: 1 }) + " MB";
+}
+
+function isQuotaError(err) {
+  return !!err && (err.name === "QuotaExceededError" || err.name === "NS_ERROR_DOM_QUOTA_REACHED" || err.code === 22 || err.code === 1014);
+}
+
 const STORAGE_KEY = "WerkstattLabelGenerator_v32_Settings_Pro";
 const PROJECTS_KEY = "PROJECTS_DB_V32_Pro";
 
@@ -1621,7 +1654,9 @@ function importCSV(text) {
 
   importedLabels = [];
   let skipped = 0;
-  for (let i = startIdx; i < rows.length; i++) {
+  const dataRows = rows.length - startIdx;
+  const endIdx = Math.min(rows.length, startIdx + MAX_CSV_ROWS);
+  for (let i = startIdx; i < endIdx; i++) {
     const cols = rows[i];
     if (cols.length < 2 && !get(cols, "title")) {
       skipped++;
@@ -1646,12 +1681,21 @@ function importCSV(text) {
     return;
   }
 
-  showToast(`${importedLabels.length} Etiketten aus CSV importiert!` + (skipped ? ` (${skipped} Zeilen übersprungen)` : ""), "success");
+  if (dataRows > MAX_CSV_ROWS) {
+    showToast(`CSV hat ${dataRows} Zeilen – nur die ersten ${MAX_CSV_ROWS} wurden importiert.`, "error");
+  } else {
+    showToast(`${importedLabels.length} Etiketten aus CSV importiert!` + (skipped ? ` (${skipped} Zeilen übersprungen)` : ""), "success");
+  }
   generateImportedLabels();
 }
 
 // Datei lesen: erst UTF-8 (strikt), bei Umlaut-Fehlern Windows-1252 (typisch für Excel)
 function readCsvFile(file) {
+  if (file.size > MAX_CSV_BYTES) {
+    showToast(`CSV-Datei ist zu groß (${formatMb(file.size)}, max. ${formatMb(MAX_CSV_BYTES)}).`, "error");
+    csvImport.value = "";
+    return;
+  }
   const reader = new FileReader();
   reader.onload = function (ev) {
     let text;
@@ -1836,41 +1880,71 @@ backupFileInput.addEventListener("change", function (e) {
   const file = e.target.files[0];
   backupFileInput.value = ""; // gleiche Datei erneut wählbar
   if (!file) return;
-  if (file.size > 25 * 1024 * 1024) {
-    showToast("Backup-Datei ist zu groß (max. 25 MB).", "error");
+  if (file.size > MAX_BACKUP_BYTES) {
+    showToast(`Backup-Datei ist zu groß (${formatMb(file.size)}, max. ${formatMb(MAX_BACKUP_BYTES)}).`, "error");
     return;
   }
   const reader = new FileReader();
   reader.onload = async function (ev) {
+    // 1. Prüfen, ohne etwas zu verändern
     let data;
     try {
       data = JSON.parse(ev.target.result);
-      if (!data || typeof data !== "object" || (!data.settings && !Array.isArray(data.projects))) {
-        throw new Error("Kein Werkstatt-Backup");
-      }
     } catch (err) {
+      data = null;
+    }
+    const hasSettings = !!data && typeof data.settings === "object" && data.settings !== null && !Array.isArray(data.settings);
+    const hasProjects = !!data && Array.isArray(data.projects);
+    if (!data || typeof data !== "object" || (!hasSettings && !hasProjects)) {
       showToast("Ungültige Backup-Datei.", "error");
       return;
     }
+    const newProjects = hasProjects ? data.projects.filter((p) => p && typeof p === "object" && !Array.isArray(p)) : null;
+    let newSettings = null;
+    let backupImage = "";
+    if (hasSettings) {
+      newSettings = Object.assign({}, data.settings);
+      backupImage = isDataImage(newSettings.uploadedImage) ? newSettings.uploadedImage : "";
+      // Bilder nicht in localStorage ablegen, sondern in IndexedDB
+      delete newSettings.uploadedImage;
+      delete newSettings.customBannerDataUrl;
+      // Externe Bild-Adressen aus alten Backups verwerfen
+      delete newSettings.bannerUrl;
+      delete newSettings.photoUrl;
+    }
+
+    // 2. Nachfragen: Ein Import ersetzt die vorhandenen Daten vollständig
+    const currentCount = readProjects().length;
+    const parts = [];
+    if (hasProjects) parts.push(`${currentCount} gespeicherte Projekt(e) werden durch ${newProjects.length} Projekt(e) aus dem Backup ersetzt.`);
+    if (hasSettings) parts.push("Die aktuellen Einstellungen, das Bild und das Etikett im Editor werden überschrieben.");
+    if (!confirm("Backup wiederherstellen?\n\n" + parts.join("\n") + "\n\nTipp: Vorher mit „Backup exportieren“ sichern.")) return;
+
+    // 3. Alles oder nichts schreiben: bei vollem Speicher den alten Stand zurückholen
+    const oldSettings = localStorage.getItem(STORAGE_KEY);
+    const oldProjects = localStorage.getItem(PROJECTS_KEY);
     try {
-      let hasSettings = false;
-      let backupImage = "";
-      if (data.settings && typeof data.settings === "object" && !Array.isArray(data.settings)) {
-        hasSettings = true;
-        const settings = Object.assign({}, data.settings);
-        backupImage = isDataImage(settings.uploadedImage) ? settings.uploadedImage : "";
-        // Bilder nicht in localStorage ablegen, sondern in IndexedDB
-        delete settings.uploadedImage;
-        delete settings.customBannerDataUrl;
-        // Externe Bild-Adressen aus alten Backups verwerfen
-        delete settings.bannerUrl;
-        delete settings.photoUrl;
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+      if (hasProjects) localStorage.setItem(PROJECTS_KEY, JSON.stringify(newProjects));
+      if (hasSettings) localStorage.setItem(STORAGE_KEY, JSON.stringify(newSettings));
+    } catch (err) {
+      try {
+        if (oldProjects === null) localStorage.removeItem(PROJECTS_KEY);
+        else localStorage.setItem(PROJECTS_KEY, oldProjects);
+        if (oldSettings === null) localStorage.removeItem(STORAGE_KEY);
+        else localStorage.setItem(STORAGE_KEY, oldSettings);
+      } catch (e2) {
+        console.warn("Alter Stand konnte nicht vollständig zurückgeschrieben werden:", e2);
       }
-      if (Array.isArray(data.projects)) {
-        const clean = data.projects.filter((p) => p && typeof p === "object" && !Array.isArray(p));
-        localStorage.setItem(PROJECTS_KEY, JSON.stringify(clean));
-      }
+      showToast(
+        isQuotaError(err)
+          ? "Backup ist zu groß für den Browser-Speicher – nichts wurde geändert."
+          : "Backup konnte nicht gespeichert werden – nichts wurde geändert.",
+        "error"
+      );
+      return;
+    }
+
+    try {
       loadSettings();
       if (hasSettings) {
         // Das Bild im Backup ersetzt das aktuelle (oder entfernt es, wenn das Backup keins enthält)
@@ -1884,7 +1958,7 @@ backupFileInput.addEventListener("change", function (e) {
       showToast("Backup wiederhergestellt!", "success");
     } catch (err) {
       console.warn("Backup-Import:", err);
-      showToast("Backup konnte nicht vollständig wiederhergestellt werden (Speicher voll?).", "error");
+      showToast("Backup wurde gespeichert, das Bild konnte aber nicht übernommen werden.", "error");
     }
   };
   reader.readAsText(file, "UTF-8");
@@ -1931,8 +2005,11 @@ photoUpload.addEventListener("change", async function (e) {
     photoUpload.value = "";
     return;
   }
-  if (file.size > 30 * 1024 * 1024) {
-    showToast("Bild ist zu groß (max. 30 MB).", "error");
+  const isSvg = file.type.toLowerCase() === "image/svg+xml";
+  const limit = isSvg ? MAX_SVG_BYTES : MAX_IMAGE_BYTES;
+  if (file.size > limit) {
+    // SVG wird nicht verkleinert, darum eine eigene, kleinere Grenze
+    showToast(`Bild ist zu groß (${formatMb(file.size)}, max. ${formatMb(limit)}${isSvg ? " für SVG" : ""}).`, "error");
     photoUpload.value = "";
     return;
   }
