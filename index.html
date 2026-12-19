@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="Offline-Etikettengenerator für Werkzeugkoffer, Systainer, L-BOXX und Lagerkästen">
+<meta name="theme-color" content="#111315">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="WerkstattLabel">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>WerkstattLabelGenerator v3.4</title>
+<link rel="stylesheet" href="css/app.css">
+<style id="pageStyle"></style>
+</head>
+
+<body>
+
+<div class="wrapper">
+
+  <!-- ==================== SIDEBAR ==================== -->
+  <aside class="sidebar">
+    <div class="logo-bar">
+      <div class="logo">
+        <span>⚙️ WerkstattLabel</span>
+      </div>
+      <span class="version-pill">v3.4 PRO</span>
+    </div>
+
+    <!-- 1. HERSTELLER & FORMAT -->
+    <div class="section">
+      <h3>
+        <span>1. Hersteller &amp; Format</span>
+        <span id="sidebarMmBadge" style="font-family:monospace;color:#fff;background:#262a30;padding:2px 7px;border-radius:4px;font-size:11px;">210 × 74 mm</span>
+      </h3>
+
+      <label for="manufacturer">Hersteller-Vorlage (Offline-SVG Banner)</label>
+      <select id="manufacturer">
+        <option value="dewalt">DeWalt</option>
+        <option value="bosch">Bosch Professional</option>
+        <option value="milwaukee">Milwaukee</option>
+        <option value="makita">Makita</option>
+        <option value="festool">Festool</option>
+        <option value="tanos">Tanos systainer®</option>
+        <option value="bott">Bott vario3</option>
+        <option value="sortimo">Sortimo</option>
+        <option value="metabo">Metabo</option>
+        <option value="wera">Wera</option>
+        <option value="knipex">Knipex</option>
+        <option value="fischer">Fischer</option>
+        <option value="bessey">Bessey</option>
+        <option value="stanley">Stanley FatMax</option>
+        <option value="neutral">Neutral (Werkstatt)</option>
+        <option value="custom" id="optCustomBrand" style="color:var(--accent);font-weight:bold;">✨ Eigenes Banner (Designer aktiv)</option>
+      </select>
+
+      <label for="boxType">Box-System &amp; Etikettengröße</label>
+      <select id="boxType">
+        <optgroup label="Systainer / Tanos / Festool / Makita">
+          <option value="sysCard">Systainer³ / T-Loc Einsteckkarte (78 × 53 mm)</option>
+          <option value="sysMini">Systainer³ S / Mini Front (130 × 40 mm)</option>
+          <option value="systainerM" selected>Systainer³ M Front (210 × 74 mm)</option>
+          <option value="systainerL">Systainer³ L Front (297 × 74 mm)</option>
+          <option value="systainerXXL">Systainer³ XXL Front (420 × 74 mm)</option>
+          <option value="makpacCard">Makita Makpac Einsteckkarte (100 × 50 mm)</option>
+          <option value="makpac">Makita Makpac Front (225 × 70 mm)</option>
+        </optgroup>
+        <optgroup label="Koffer-Systeme (L-BOXX, PACKOUT, MetaBOX)">
+          <option value="lboxxCard">Bosch L-BOXX Einsteckkarte (105 × 45 mm)</option>
+          <option value="lboxx">Bosch L-BOXX Front (260 × 60 mm)</option>
+          <option value="metabox">Metabo MetaBOX Front (230 × 65 mm)</option>
+          <option value="packoutLarge">Milwaukee PACKOUT Groß (190 × 55 mm)</option>
+          <option value="packoutCompact">Milwaukee PACKOUT Kompakt (95 × 38 mm)</option>
+          <option value="tstak">DeWalt TSTAK / ToughSystem (160 × 50 mm)</option>
+        </optgroup>
+        <optgroup label="Sichtlagerkästen &amp; Kleinteile">
+          <option value="bin1">Sichtlagerkasten Gr. 1 (50 × 25 mm)</option>
+          <option value="bin2">Sichtlagerkasten Gr. 2 (65 × 32 mm)</option>
+          <option value="bin3">Sichtlagerkasten Gr. 3 (90 × 42 mm)</option>
+          <option value="bin4">Sichtlagerkasten Gr. 4/5 (110 × 50 mm)</option>
+          <option value="eurobox">Eurobox / Einsatzbox (70 × 35 mm)</option>
+        </optgroup>
+        <optgroup label="Standard &amp; Regal / Etikettendrucker">
+          <option value="square90">Quadratisch XXL (90 × 90 mm)</option>
+          <option value="square60">Quadratisch Mittel (60 × 60 mm)</option>
+          <option value="thermo62">Endlos-Etikett 62 mm (62 × 100 mm)</option>
+          <option value="shelf">Regalschiene (150 × 35 mm)</option>
+          <option value="dina6">DIN A6 Quer (148 × 105 mm)</option>
+          <option value="dina7">DIN A7 Quer (105 × 74 mm)</option>
+          <option value="custom">Freies Sondermaß (benutzerdefiniert)</option>
+        </optgroup>
+      </select>
+
+      <div class="grid-2" style="margin-top:8px;">
+        <div>
+          <label for="customWidth">Breite (mm)</label>
+          <input type="number" id="customWidth" value="210" min="20" max="500" step="1">
+        </div>
+        <div>
+          <label for="customHeight">Höhe (mm)</label>
+          <input type="number" id="customHeight" value="74" min="15" max="350" step="1">
+        </div>
+      </div>
+
+      <div class="quick-sizes">
+        <button type="button" class="quick-size-btn" data-preset="sysCard">Steckkarte 78×53</button>
+        <button type="button" class="quick-size-btn" data-preset="systainerM">Sys M 210×74</button>
+        <button type="button" class="quick-size-btn" data-preset="lboxx">L-BOXX 260×60</button>
+        <button type="button" class="quick-size-btn" data-preset="bin2">Lagerbox 65×32</button>
+        <button type="button" class="quick-size-btn" data-preset="square90">Quadrat 90×90</button>
+      </div>
+
+      <div class="toggle-grid">
+        <label class="toggle-item">
+          <input type="checkbox" id="togglePhoto" checked> Werkzeugbild
+        </label>
+        <label class="toggle-item">
+          <input type="checkbox" id="toggleItems" checked> Inhaltsliste
+        </label>
+        <label class="toggle-item">
+          <input type="checkbox" id="toggleQr" checked> QR-Code
+        </label>
+        <label class="toggle-item">
+          <input type="checkbox" id="toggleCutMarks"> Schnittmarken
+        </label>
+        <label class="toggle-item">
+          <input type="checkbox" id="toggleDims"> Maße aufs Etikett
+        </label>
+      </div>
+    </div>
+
+    <!-- 2. INVENTAR & INHALT -->
+    <div class="section">
+      <h3><span>2. Inventar &amp; Inhalt</span></h3>
+
+      <label for="title">Titel / Werkzeugname</label>
+      <input type="text" id="title" value="AKKU SCHRAUBER SET 18V">
+
+      <div class="grid-2">
+        <div>
+          <label for="inventory">Inventarnummer</label>
+          <input type="text" id="inventory" value="SYS-001">
+        </div>
+        <div>
+          <label for="category">Kategorie</label>
+          <select id="category">
+            <option value="Elektro">Elektro</option>
+            <option value="Holz">Holz</option>
+            <option value="Metall">Metall</option>
+            <option value="Sanitär">Sanitär</option>
+            <option value="Messwerkzeuge">Messwerkzeuge</option>
+            <option value="Befestigung">Befestigung</option>
+            <option value="Akkus">Akkus</option>
+          </select>
+        </div>
+      </div>
+
+      <label for="items">Inhaltsliste (1 Eintrag pro Zeile)</label>
+      <textarea id="items">2× 5.0 Ah Li-Ion Akku
+Schnellladegerät 18V
+Bit-Set 32-tlg.
+Gürtelhaken &amp; Koffer-Einlage</textarea>
+
+      <div class="grid-2">
+        <div>
+          <label for="qrText">QR-Code Inhalt / URL</label>
+          <input type="text" id="qrText" value="SYS-001">
+        </div>
+        <div>
+          <label for="count">Anzahl Schilder</label>
+          <input type="number" id="count" value="1" min="1" max="200">
+        </div>
+      </div>
+    </div>
+
+    <!-- 3. LIVE BANNER-DESIGNER & SKALIERUNG -->
+    <div class="section">
+      <h3><span>3. Banner-Designer &amp; Skalierung</span></h3>
+
+      <!-- Eigener Banner-Designer -->
+      <div style="background:#111418;border:1px solid #323a46;border-radius:8px;padding:10px;margin-bottom:10px;">
+        <label style="color:var(--accent);margin-top:0;">🎨 Live Banner-Designer</label>
+        
+        <label for="customBannerText">Banner Haupttext / Firma</label>
+        <input type="text" id="customBannerText" value="MEINE WERKSTATT" placeholder="z.B. BAUER HOLZBAU">
+
+        <label for="customBannerSub">Untertitel / System</label>
+        <input type="text" id="customBannerSub" value="PROFI INVENTAR" placeholder="z.B. MASCHINEN & GERÄTE">
+
+        <div class="grid-2" style="margin-top:6px;">
+          <div>
+            <label for="customBannerPalette">Farbpalette</label>
+            <select id="customBannerPalette">
+              <option value="yellow">DeWalt Gelb / Schwarz</option>
+              <option value="blue">Bosch Blau</option>
+              <option value="red">Milwaukee Rot</option>
+              <option value="green">Festool Grün</option>
+              <option value="teal">Makita Türkis</option>
+              <option value="cyan">Tanos Blau</option>
+              <option value="mint">Wera Mint</option>
+              <option value="carbon">Carbon / Gold</option>
+              <option value="orange">Signal-Orange</option>
+              <option value="steel">Edelstahl / Dunkel</option>
+              <option value="purple">Night Violet</option>
+              <option value="white">Minimal Weiß</option>
+            </select>
+          </div>
+          <div>
+            <label for="customBannerStyle">Schriftstil</label>
+            <select id="customBannerStyle">
+              <option value="industrial">Industrial / Bold</option>
+              <option value="classic">Klassisch Block</option>
+              <option value="minimal">Minimalistisch</option>
+              <option value="tech">Technisch Serif</option>
+            </select>
+          </div>
+        </div>
+
+        <button type="button" id="applyCustomBannerBtn" style="margin-top:8px;background:#334155;color:#fff;">
+          ✨ Eigenes Banner aktivieren
+        </button>
+      </div>
+
+      <!-- Banner Skalierung & Ausrichtung -->
+      <div style="background:#111418;border:1px solid #323a46;border-radius:8px;padding:10px;margin-bottom:10px;">
+        <label style="color:var(--accent);margin-top:0;">📐 Banner Skalierung &amp; Position</label>
+        
+        <div class="grid-2">
+          <div>
+            <label for="bannerFitMode">Banner-Modus</label>
+            <select id="bannerFitMode">
+              <option value="cover" selected>Cover (Voll ausfüllen)</option>
+              <option value="contain">Contain (Vollständig sichtbar)</option>
+              <option value="stretch">Stretch (Anpassen)</option>
+            </select>
+          </div>
+          <div>
+            <label for="bannerHeightRange">Banner-Höhe: <span id="bannerHeightVal">22</span>%</label>
+            <input type="range" id="bannerHeightRange" min="15" max="55" value="22" step="1">
+          </div>
+        </div>
+
+        <label for="bannerPosY">Banner Y-Fokus (Vertikal): <span id="bannerPosYVal">35</span>%</label>
+        <input type="range" id="bannerPosYRange" min="0" max="100" value="35" step="1">
+      </div>
+
+      <!-- Werkzeugbild Skalierung & Ausrichtung -->
+      <div style="background:#111418;border:1px solid #323a46;border-radius:8px;padding:10px;margin-bottom:10px;">
+        <label style="color:var(--accent);margin-top:0;">🖼️ Werkzeugbild Skalierung</label>
+
+        <div class="grid-2">
+          <div>
+            <label for="imageFitMode">Bild-Modus</label>
+            <select id="imageFitMode">
+              <option value="contain" selected>Contain (Proportional)</option>
+              <option value="cover">Cover (Ausfüllen)</option>
+            </select>
+          </div>
+          <div>
+            <label for="imageAlign">Ausrichtung</label>
+            <select id="imageAlign">
+              <option value="center" selected>Mittig</option>
+              <option value="left">Links</option>
+              <option value="right">Rechts</option>
+            </select>
+          </div>
+        </div>
+
+        <label for="imageWidthRange">Bild-Breite (Spalte): <span id="imageWidthVal">25</span>%</label>
+        <input type="range" id="imageWidthRange" min="15" max="45" value="25" step="1">
+      </div>
+
+      <label for="photoUpload">Werkzeugbild hochladen</label>
+      <input type="file" id="photoUpload" accept="image/*">
+
+      <label for="photoUrl">Oder Bild-URL eingeben</label>
+      <input type="url" id="photoUrl" placeholder="https://...">
+
+      <label for="bannerUrl">Direkte Banner-Bild URL (optional)</label>
+      <input type="url" id="bannerUrl" placeholder="Leer lassen für Marken-Banner">
+
+      <button type="button" id="clearImageBtn" class="btn-secondary" style="margin-top:8px;">
+        Bilder &amp; Banner zurücksetzen
+      </button>
+    </div>
+
+    <!-- 4. CSV STAPEL-IMPORT -->
+    <div class="section">
+      <h3><span>4. CSV Stapel-Import</span></h3>
+
+      <label for="csvImport">CSV-Datei wählen (Titel;Inventar;Kategorie;Inhalt;Hersteller)</label>
+      <input type="file" id="csvImport" accept=".csv,text/csv">
+
+      <div class="grid-2">
+        <button type="button" id="importCsvBtn">CSV importieren</button>
+        <button type="button" id="sampleCsvBtn" class="btn-secondary">Muster-CSV</button>
+      </div>
+      <button type="button" id="exitCsvModeBtn" class="btn-secondary" style="display:none;margin-top:6px;">
+        Zurück zum Einzel-Editor
+      </button>
+    </div>
+
+    <!-- 5. AKTIONEN & BACKUP -->
+    <div class="section">
+      <h3><span>5. Aktionen &amp; Projekt-Backup</span></h3>
+
+      <button type="button" id="generateBtn">🔄 Schilder neu erzeugen</button>
+
+      <label for="printMode">Druck-Seite</label>
+      <select id="printMode">
+        <option value="auto">Automatisch (A4 / A3 passend zur Größe)</option>
+        <option value="a4p">A4 hochkant</option>
+        <option value="a4l">A4 quer</option>
+        <option value="label">Seitengröße = Etikettengröße (Endlos / Rolle)</option>
+      </select>
+
+      <div class="grid-2">
+        <button type="button" id="saveBtn" class="btn-secondary">💾 Speichern</button>
+        <button type="button" id="printBtn" class="btn-print">🖨️ PDF / Drucken</button>
+      </div>
+
+      <div class="grid-2" style="margin-top:4px;">
+        <button type="button" id="exportBtn" class="btn-secondary">⬇️ JSON Backup</button>
+        <button type="button" id="importBackupBtn" class="btn-secondary">⬆️ Backup laden</button>
+      </div>
+      <input type="file" id="backupFileInput" accept=".json,application/json" style="display:none;">
+    </div>
+  </aside>
+
+  <!-- ==================== PREVIEW & TABLES ==================== -->
+  <main class="preview">
+    <div class="preview-header">
+      <div class="preview-header-left">
+        <span id="previewDimBadge" class="dim-pill">Systainer³ M Front • 210 × 74 mm</span>
+        <span id="previewModeInfo" class="mode-badge">Live-Vorschau (Original-Proportionen)</span>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button type="button" id="installBtn" class="btn-secondary" style="width:auto;margin:0;padding:7px 14px;" hidden>
+          📲 App installieren
+        </button>
+        <button type="button" id="headerPrintBtn" class="btn-print" style="width:auto;margin:0;padding:7px 14px;">
+          🖨️ Etiketten drucken
+        </button>
+      </div>
+    </div>
+
+    <!-- Etiketten-Bogen -->
+    <div id="sheet" class="sheet"></div>
+
+    <!-- Tabellen-Bereich unten -->
+    <div class="bottom-panels">
+      <!-- Aktuelle Inventar-Tabelle -->
+      <div class="panel-card">
+        <div class="panel-card-header">
+          <span class="panel-card-title">📋 Aktuelle Schilder-Liste (<span id="tableCount">1</span>)</span>
+          <input type="text" id="searchInput" class="search-box" placeholder="Suche nach Inventar, Titel, Kat...">
+        </div>
+        <div class="table-wrap">
+          <table id="inventoryTable" class="inventoryTable">
+            <thead>
+              <tr>
+                <th>Inventar</th>
+                <th>Titel</th>
+                <th>Kategorie</th>
+                <th>Hersteller</th>
+                <th>Maße</th>
+              </tr>
+            </thead>
+            <tbody id="inventoryBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Gespeicherte Projekte -->
+      <div class="panel-card">
+        <div class="panel-card-header">
+          <span class="panel-card-title">🗂️ Gespeicherte Projekte (<span id="savedProjectsCount">0</span>)</span>
+        </div>
+        <div class="table-wrap">
+          <table class="inventoryTable">
+            <thead>
+              <tr>
+                <th>Inventar</th>
+                <th>Titel</th>
+                <th>Format</th>
+                <th style="text-align:right;">Aktion</th>
+              </tr>
+            </thead>
+            <tbody id="savedProjectsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </main>
+
+</div>
+
+<div id="toastContainer" class="toast-container"></div>
+
+<script src="js/app.js"></script>
+
+</body>
+</html>

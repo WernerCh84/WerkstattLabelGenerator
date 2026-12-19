@@ -1,0 +1,1775 @@
+/* ==========================================================================
+   WerkstattLabelGenerator v3.4 — JavaScript Engine mit Skalierungs-Reglern
+   ========================================================================== */
+
+const STORAGE_KEY = "WerkstattLabelGenerator_v32_Settings_Pro";
+const PROJECTS_KEY = "PROJECTS_DB_V32_Pro";
+
+let uploadedImage = "";
+let customBannerDataUrl = "";
+let labelDB = [];
+let importedLabels = [];
+let isCsvMode = false;
+
+// DOM Referenzen
+const manufacturer = document.getElementById("manufacturer");
+const optCustomBrand = document.getElementById("optCustomBrand");
+const boxType = document.getElementById("boxType");
+const customWidth = document.getElementById("customWidth");
+const customHeight = document.getElementById("customHeight");
+const sidebarMmBadge = document.getElementById("sidebarMmBadge");
+const previewDimBadge = document.getElementById("previewDimBadge");
+const previewModeInfo = document.getElementById("previewModeInfo");
+
+const customBannerText = document.getElementById("customBannerText");
+const customBannerSub = document.getElementById("customBannerSub");
+const customBannerPalette = document.getElementById("customBannerPalette");
+const customBannerStyle = document.getElementById("customBannerStyle");
+const applyCustomBannerBtn = document.getElementById("applyCustomBannerBtn");
+
+const bannerFitMode = document.getElementById("bannerFitMode");
+const bannerHeightRange = document.getElementById("bannerHeightRange");
+const bannerHeightVal = document.getElementById("bannerHeightVal");
+const bannerPosYRange = document.getElementById("bannerPosYRange");
+const bannerPosYVal = document.getElementById("bannerPosYVal");
+
+const imageFitMode = document.getElementById("imageFitMode");
+const imageAlign = document.getElementById("imageAlign");
+const imageWidthRange = document.getElementById("imageWidthRange");
+const imageWidthVal = document.getElementById("imageWidthVal");
+
+const togglePhoto = document.getElementById("togglePhoto");
+const toggleItems = document.getElementById("toggleItems");
+const toggleQr = document.getElementById("toggleQr");
+const toggleCutMarks = document.getElementById("toggleCutMarks");
+const toggleDims = document.getElementById("toggleDims");
+const printMode = document.getElementById("printMode");
+const pageStyle = document.getElementById("pageStyle");
+
+const title = document.getElementById("title");
+const inventory = document.getElementById("inventory");
+const category = document.getElementById("category");
+const items = document.getElementById("items");
+const qrText = document.getElementById("qrText");
+const count = document.getElementById("count");
+
+const photoUpload = document.getElementById("photoUpload");
+const photoUrl = document.getElementById("photoUrl");
+const bannerUrl = document.getElementById("bannerUrl");
+const clearImageBtn = document.getElementById("clearImageBtn");
+
+const csvImport = document.getElementById("csvImport");
+const importCsvBtn = document.getElementById("importCsvBtn");
+const sampleCsvBtn = document.getElementById("sampleCsvBtn");
+const exitCsvModeBtn = document.getElementById("exitCsvModeBtn");
+
+const generateBtn = document.getElementById("generateBtn");
+const saveBtn = document.getElementById("saveBtn");
+const printBtn = document.getElementById("printBtn");
+const exportBtn = document.getElementById("exportBtn");
+const importBackupBtn = document.getElementById("importBackupBtn");
+const backupFileInput = document.getElementById("backupFileInput");
+
+const sheet = document.getElementById("sheet");
+const inventoryBody = document.getElementById("inventoryBody");
+const tableCount = document.getElementById("tableCount");
+const searchInput = document.getElementById("searchInput");
+const savedProjectsBody = document.getElementById("savedProjectsBody");
+const savedProjectsCount = document.getElementById("savedProjectsCount");
+
+/* ==========================================
+   Toast Benachrichtigungen
+========================================== */
+function showToast(message, type = "info") {
+  const container = document.getElementById("toastContainer");
+  const toast = document.createElement("div");
+  toast.className = `toast ${type}`;
+  toast.textContent = message;
+  container.appendChild(toast);
+  setTimeout(() => {
+    toast.style.opacity = "0";
+    toast.style.transition = "opacity 0.25s";
+    setTimeout(() => toast.remove(), 260);
+  }, 3000);
+}
+
+function escapeHtml(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+// Nur Bildquellen mit erlaubtem Schema zulassen (http/https, Bild-Data-URLs, blob)
+function safeImageUrl(value) {
+  const v = String(value || "").trim();
+  if (!v) return "";
+  if (/^data:image\//i.test(v)) return v;
+  if (/^blob:/i.test(v)) return v;
+  try {
+    const u = new URL(v, window.location.href);
+    if (u.protocol === "https:" || u.protocol === "http:") return u.href;
+  } catch (e) {
+    /* ungültige URL */
+  }
+  return "";
+}
+
+function isDataImage(value) {
+  return typeof value === "string" && /^data:image\//i.test(value);
+}
+
+// Wert sicher in CSS url("...") einsetzen
+function cssUrl(value) {
+  return 'url("' + String(value).replace(/["\\\n\r]/g, (c) => encodeURIComponent(c)) + '")';
+}
+
+// Projektliste robust lesen: kaputter Speicher darf die App nicht lahmlegen
+function readProjects() {
+  try {
+    const list = JSON.parse(localStorage.getItem(PROJECTS_KEY) || "[]");
+    return Array.isArray(list) ? list.filter((p) => p && typeof p === "object" && !Array.isArray(p)) : [];
+  } catch (e) {
+    console.warn("Projektliste beschädigt, wird ignoriert:", e);
+    return [];
+  }
+}
+
+function setCategory(value) {
+  const v = String(value || "").trim();
+  if (!v) return;
+  if (![...category.options].some((o) => o.value === v)) {
+    const opt = document.createElement("option");
+    opt.value = v;
+    opt.textContent = v;
+    category.appendChild(opt);
+  }
+  category.value = v;
+}
+
+function downloadBlob(blob, filename) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+/* ==========================================
+   Live Banner-Designer
+========================================== */
+const palettes = {
+  yellow: { bg: "#febd17", fg: "#111111", accent: "#111111" },
+  blue:   { bg: "#005691", fg: "#ffffff", accent: "#e30613" },
+  red:    { bg: "#db011c", fg: "#ffffff", accent: "#111111" },
+  green:  { bg: "#2ab514", fg: "#ffffff", accent: "#001e3d" },
+  teal:   { bg: "#008290", fg: "#ffffff", accent: "#e30613" },
+  cyan:   { bg: "#009fe3", fg: "#ffffff", accent: "#1e293b" },
+  mint:   { bg: "#0b1f1e", fg: "#00d6b9", accent: "#00d6b9" },
+  carbon: { bg: "#1a1d21", fg: "#ffc107", accent: "#374151" },
+  orange: { bg: "#ea6a00", fg: "#ffffff", accent: "#111111" },
+  steel:  { bg: "#334155", fg: "#f8fafc", accent: "#ffc107" },
+  purple: { bg: "#2e1065", fg: "#f3e8ff", accent: "#c084fc" },
+  white:  { bg: "#ffffff", fg: "#0f172a", accent: "#334155" }
+};
+
+function fitBannerText(text, fontSize, spacing, charFactor, maxWidth, minScale) {
+  const est = text.length * (charFactor * fontSize + spacing);
+  if (est <= maxWidth) return { size: fontSize, attrs: "", width: est };
+  const k = Math.max(minScale, maxWidth / est);
+  const size = Math.round(fontSize * k);
+  const width = Math.min(maxWidth, text.length * (charFactor * size + spacing));
+  return { size: size, attrs: ` textLength="${Math.round(width)}" lengthAdjust="spacingAndGlyphs"`, width: width };
+}
+
+function generateCustomBannerSvg() {
+  const tText = (customBannerText.value || "MEINE WERKSTATT").trim();
+  const sText = (customBannerSub.value || "PROFI INVENTAR").trim();
+  const pKey = customBannerPalette.value || "yellow";
+  const sStyle = customBannerStyle.value || "industrial";
+  const pal = palettes[pKey] || palettes.yellow;
+
+  let fontFamily = "Arial Black, Impact, sans-serif";
+  let letterSpacing = 3;
+  let charFactor = 0.78;
+  if (sStyle === "classic") {
+    fontFamily = "Segoe UI, Arial, sans-serif";
+    letterSpacing = 2;
+    charFactor = 0.64;
+  } else if (sStyle === "minimal") {
+    fontFamily = "Helvetica Neue, Arial, sans-serif";
+    letterSpacing = 5;
+    charFactor = 0.6;
+  } else if (sStyle === "tech") {
+    fontFamily = "Courier New, monospace";
+    letterSpacing = 4;
+    charFactor = 0.62;
+  }
+
+  // Untertitel zuerst, der Haupttext bekommt den Rest der Breite
+  const sub = fitBannerText(sText, 32, 3, 0.62, 420, 0.55);
+  const mainMax = Math.max(380, 1155 - 50 - sub.width - 40);
+  const main = fitBannerText(tText, 82, letterSpacing, charFactor, mainMax, 0.5);
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 220" width="1200" height="220">
+    <rect width="1200" height="220" fill="${pal.bg}"/>
+    <polygon points="900,0 1200,0 1200,220 810,220" fill="${pal.accent}" opacity="0.25"/>
+    <rect x="0" y="198" width="1200" height="22" fill="${pal.accent}"/>
+    <text x="50" y="128" fill="${pal.fg}" font-family="${fontFamily}" font-weight="900" font-size="${main.size}" letter-spacing="${letterSpacing}"${main.attrs}>${escapeHtml(tText)}</text>
+    <text x="1155" y="122" fill="${pal.fg}" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="${sub.size}" letter-spacing="3" text-anchor="end" opacity="0.9"${sub.attrs}>${escapeHtml(sText)}</text>
+  </svg>`;
+  return "data:image/svg+xml;utf8," + encodeURIComponent(svg);
+}
+
+applyCustomBannerBtn.addEventListener("click", function() {
+  customBannerDataUrl = generateCustomBannerSvg();
+  manufacturer.value = "custom";
+  saveSettings();
+  refreshLabels();
+  showToast("Eigenes Banner erfolgreich erstellt & aktiviert!", "success");
+});
+
+/* ==========================================
+   Hersteller Banner SVG
+========================================== */
+function createBrandBannerSvg(bg, fg, brandText, subText, accentStripe) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 220" width="1200" height="220">
+    <rect width="1200" height="220" fill="${bg}"/>
+    <polygon points="920,0 1200,0 1200,220 830,220" fill="${accentStripe}" opacity="0.22"/>
+    <rect x="0" y="198" width="1200" height="22" fill="${accentStripe}"/>
+    <text x="48" y="128" fill="${fg}" font-family="Arial Black, Impact, Segoe UI, sans-serif" font-weight="900" font-size="92" letter-spacing="3">${brandText}</text>
+    <text x="1155" y="122" fill="${fg}" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="34" letter-spacing="4" text-anchor="end" opacity="0.9">${subText}</text>
+  </svg>`;
+  return "data:image/svg+xml;utf8," + encodeURIComponent(svg);
+}
+
+const manufacturers = {
+  dewalt:    { name: "DeWalt", color: "#febd17", css: "template-dewalt", banner: createBrandBannerSvg("#febd17", "#111111", "DEWALT", "GUARANTEED TOUGH", "#111111") },
+  bosch:     { name: "Bosch Professional", color: "#005691", css: "template-bosch", banner: createBrandBannerSvg("#005691", "#ffffff", "BOSCH", "PROFESSIONAL", "#e30613") },
+  milwaukee: { name: "Milwaukee", color: "#db011c", css: "template-milwaukee", banner: createBrandBannerSvg("#db011c", "#ffffff", "MILWAUKEE", "HEAVY DUTY", "#111111") },
+  makita:    { name: "Makita", color: "#008290", css: "template-makita", banner: createBrandBannerSvg("#008290", "#ffffff", "MAKITA", "LXT / XGT SYSTEM", "#e30613") },
+  festool:   { name: "Festool", color: "#2ab514", css: "template-festool", banner: createBrandBannerSvg("#001e3d", "#2ab514", "FESTOOL", "SYSTAINER³ SYSTEM", "#2ab514") },
+  tanos:     { name: "Tanos", color: "#009fe3", css: "template-tanos", banner: createBrandBannerSvg("#2b2e34", "#009fe3", "TANOS", "SYSTAINER® SYSTEMS", "#009fe3") },
+  bott:      { name: "Bott", color: "#005596", css: "template-bott", banner: createBrandBannerSvg("#005596", "#ffffff", "bott", "VARIO3 WORKSPACE", "#e30613") },
+  sortimo:   { name: "Sortimo", color: "#004990", css: "template-sortimo", banner: createBrandBannerSvg("#004990", "#ffffff", "SORTIMO", "L-BOXX / T-BOXX", "#ffd200") },
+  metabo:    { name: "Metabo", color: "#1f4e3d", css: "template-metabo", banner: createBrandBannerSvg("#1f4e3d", "#ffffff", "METABO", "CAS CORDLESS SYSTEM", "#e30613") },
+  wera:      { name: "Wera", color: "#009a93", css: "template-wera", banner: createBrandBannerSvg("#0b1f1e", "#00d6b9", "WERA", "BE A TOOL REBEL", "#00d6b9") },
+  knipex:    { name: "Knipex", color: "#e30613", css: "template-knipex", banner: createBrandBannerSvg("#e30613", "#ffffff", "KNIPEX", "DIE ZANGENMARKE", "#111111") },
+  fischer:   { name: "Fischer", color: "#e3000f", css: "template-fischer", banner: createBrandBannerSvg("#e3000f", "#ffffff", "fischer", "BEFESTIGUNGSSYSTEME", "#111111") },
+  bessey:    { name: "Bessey", color: "#c8102e", css: "template-bessey", banner: createBrandBannerSvg("#c8102e", "#ffffff", "BESSEY", "SPANNTECHNIK", "#111111") },
+  stanley:   { name: "Stanley", color: "#fedb00", css: "template-stanley", banner: createBrandBannerSvg("#fedb00", "#111111", "STANLEY", "FATMAX PRO-STACK", "#111111") },
+  neutral:   { name: "Neutral", color: "#334155", css: "template-neutral", banner: createBrandBannerSvg("#334155", "#ffffff", "WERKSTATT", "INVENTAR & LAGER", "#ffc107") },
+  custom:    { name: "Eigenes Banner", color: "#ffc107", css: "template-custom", banner: "" }
+};
+
+/* ==========================================
+   Offline SVG Werkzeug-Icons
+========================================== */
+function createCategoryToolSvg(cat, accentColor = "#0f172a") {
+  const c = (cat || "").toLowerCase();
+  let iconBody = "";
+
+  if (c.includes("akku")) {
+    iconBody = `
+      <rect x="42" y="52" width="116" height="68" rx="10" fill="${accentColor}"/>
+      <rect x="58" y="34" width="32" height="18" rx="4" fill="#334155"/>
+      <rect x="110" y="34" width="32" height="18" rx="4" fill="#334155"/>
+      <polygon points="103,64 84,92 100,92 95,112 118,82 102,82" fill="#ffc107"/>
+    `;
+  } else if (c.includes("holz")) {
+    iconBody = `
+      <circle cx="100" cy="80" r="46" fill="none" stroke="${accentColor}" stroke-width="10" stroke-dasharray="14 6"/>
+      <circle cx="100" cy="80" r="14" fill="${accentColor}"/>
+    `;
+  } else if (c.includes("metall")) {
+    iconBody = `
+      <path d="M55,115 L115,55 M102,42 L138,42 L138,78 Z" stroke="${accentColor}" stroke-width="12" stroke-linecap="round"/>
+      <circle cx="62" cy="108" r="14" fill="#334155"/>
+    `;
+  } else if (c.includes("mess")) {
+    iconBody = `
+      <rect x="30" y="58" width="140" height="44" rx="6" fill="${accentColor}"/>
+      <line x1="50" y1="58" x2="50" y2="78" stroke="#fff" stroke-width="4"/>
+      <line x1="75" y1="58" x2="75" y2="86" stroke="#fff" stroke-width="4"/>
+      <line x1="100" y1="58" x2="100" y2="78" stroke="#fff" stroke-width="4"/>
+      <line x1="125" y1="58" x2="125" y2="86" stroke="#fff" stroke-width="4"/>
+      <line x1="150" y1="58" x2="150" y2="78" stroke="#fff" stroke-width="4"/>
+    `;
+  } else if (c.includes("befestigung")) {
+    iconBody = `
+      <rect x="86" y="32" width="28" height="14" rx="3" fill="${accentColor}"/>
+      <polygon points="92,46 108,46 104,126 96,126" fill="#334155"/>
+      <line x1="90" y1="62" x2="110" y2="68" stroke="#fff" stroke-width="4"/>
+      <line x1="90" y1="80" x2="110" y2="86" stroke="#fff" stroke-width="4"/>
+      <line x1="92" y1="98" x2="108" y2="104" stroke="#fff" stroke-width="4"/>
+    `;
+  } else if (c.includes("sanit")) {
+    iconBody = `
+      <path d="M55,95 L95,55 A22,22 0 1,1 125,85 L85,125 Z" fill="${accentColor}"/>
+    `;
+  } else {
+    iconBody = `
+      <rect x="44" y="42" width="88" height="40" rx="8" fill="${accentColor}"/>
+      <rect x="132" y="52" width="22" height="20" rx="3" fill="#475569"/>
+      <line x1="154" y1="62" x2="174" y2="62" stroke="#0f172a" stroke-width="6" stroke-linecap="round"/>
+      <polygon points="68,82 96,82 86,122 58,122" fill="#334155"/>
+      <rect x="50" y="118" width="44" height="16" rx="4" fill="${accentColor}"/>
+    `;
+  }
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 155" width="200" height="155">
+    <rect width="200" height="155" rx="12" fill="#f8fafc"/>
+    ${iconBody}
+    <text x="100" y="146" text-anchor="middle" fill="#475569" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="14">${escapeHtml(cat || "WERKZEUG").toUpperCase()}</text>
+  </svg>`;
+  return "data:image/svg+xml;utf8," + encodeURIComponent(svg);
+}
+
+/* ==========================================
+   25 Formate
+========================================== */
+const formats = {
+  sysCard:        { label: "Systainer³ Einsteckkarte", widthMm: 78,  heightMm: 53 },
+  sysMini:        { label: "Systainer³ S / Mini Front", widthMm: 130, heightMm: 40 },
+  systainerM:     { label: "Systainer³ M Front",       widthMm: 210, heightMm: 74 },
+  systainerL:     { label: "Systainer³ L Front",       widthMm: 297, heightMm: 74 },
+  systainerXXL:   { label: "Systainer³ XXL Front",     widthMm: 420, heightMm: 74 },
+  makpacCard:     { label: "Makita Makpac Karte",      widthMm: 100, heightMm: 50 },
+  makpac:         { label: "Makita Makpac Front",      widthMm: 225, heightMm: 70 },
+  lboxxCard:      { label: "Bosch L-BOXX Steckkarte",  widthMm: 105, heightMm: 45 },
+  lboxx:          { label: "Bosch L-BOXX Front",       widthMm: 260, heightMm: 60 },
+  metabox:        { label: "Metabo MetaBOX Front",     widthMm: 230, heightMm: 65 },
+  packoutLarge:   { label: "Milwaukee PACKOUT Groß",   widthMm: 190, heightMm: 55 },
+  packoutCompact: { label: "Milwaukee PACKOUT Kompakt", widthMm: 95,  heightMm: 38 },
+  tstak:          { label: "DeWalt TSTAK / ToughSystem", widthMm: 160, heightMm: 50 },
+  bin1:           { label: "Sichtlagerkasten Gr. 1",   widthMm: 50,  heightMm: 25 },
+  bin2:           { label: "Sichtlagerkasten Gr. 2",   widthMm: 65,  heightMm: 32 },
+  bin3:           { label: "Sichtlagerkasten Gr. 3",   widthMm: 90,  heightMm: 42 },
+  bin4:           { label: "Sichtlagerkasten Gr. 4/5", widthMm: 110, heightMm: 50 },
+  eurobox:        { label: "Eurobox / Einsatzbox",     widthMm: 70,  heightMm: 35 },
+  square90:       { label: "Quadratisch XXL",          widthMm: 90,  heightMm: 90 },
+  square60:       { label: "Quadratisch Mittel",       widthMm: 60,  heightMm: 60 },
+  thermo62:       { label: "Endlos-Etikett 62 mm",     widthMm: 62,  heightMm: 100 },
+  shelf:          { label: "Regalschiene",             widthMm: 150, heightMm: 35 },
+  dina6:          { label: "DIN A6 Quer",              widthMm: 148, heightMm: 105 },
+  dina7:          { label: "DIN A7 Quer",              widthMm: 105, heightMm: 74 },
+  custom:         { label: "Freies Sondermaß",         widthMm: 120, heightMm: 60 }
+};
+
+function getActiveFormatDimensions() {
+  const w = Math.min(500, Math.max(20, parseFloat(customWidth.value) || 210));
+  const h = Math.min(350, Math.max(15, parseFloat(customHeight.value) || 74));
+  const preset = formats[boxType.value] || formats.custom;
+  return {
+    key: boxType.value,
+    label: boxType.value === "custom" ? "Freies Sondermaß" : preset.label,
+    widthMm: w,
+    heightMm: h,
+    widthCss: `${w}mm`,
+    heightCss: `${h}mm`
+  };
+}
+
+/* ==========================================
+   QR Code (offline)
+========================================== */
+/* ==========================================
+   Offline-QR-Encoder (Byte-Modus, Korrekturstufe M, Version 1–10)
+   Erzeugt echte, scannbare QR-Codes ohne Internet und ohne Fremdserver.
+   Kapazität: bis zu 213 Zeichen (UTF-8-Bytes).
+========================================== */
+const QR = (function () {
+  const GF_EXP = new Uint8Array(512);
+  const GF_LOG = new Uint8Array(256);
+  (function () {
+    let x = 1;
+    for (let i = 0; i < 255; i++) {
+      GF_EXP[i] = x;
+      GF_LOG[x] = i;
+      x <<= 1;
+      if (x & 0x100) x ^= 0x11d;
+    }
+    for (let i = 255; i < 512; i++) GF_EXP[i] = GF_EXP[i - 255];
+  })();
+
+  function gfMul(a, b) {
+    return a === 0 || b === 0 ? 0 : GF_EXP[GF_LOG[a] + GF_LOG[b]];
+  }
+
+  function rsGenerator(degree) {
+    let poly = [1];
+    for (let i = 0; i < degree; i++) {
+      const next = new Array(poly.length + 1).fill(0);
+      for (let j = 0; j < poly.length; j++) {
+        next[j] ^= poly[j];
+        next[j + 1] ^= gfMul(poly[j], GF_EXP[i]);
+      }
+      poly = next;
+    }
+    return poly;
+  }
+
+  function rsRemainder(data, degree) {
+    const gen = rsGenerator(degree);
+    const result = new Array(degree).fill(0);
+    for (let k = 0; k < data.length; k++) {
+      const factor = data[k] ^ result[0];
+      result.shift();
+      result.push(0);
+      for (let i = 0; i < degree; i++) result[i] ^= gfMul(gen[i + 1], factor);
+    }
+    return result;
+  }
+
+  // Stufe M: EC-Codewörter pro Block und Blockanzahl, Index = Version (1–10)
+  const ECC_PER_BLOCK = [0, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26];
+  const NUM_BLOCKS = [0, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5];
+  const MAX_VERSION = 10;
+
+  function rawModules(ver) {
+    let result = (16 * ver + 128) * ver + 64;
+    if (ver >= 2) {
+      const numAlign = Math.floor(ver / 7) + 2;
+      result -= (25 * numAlign - 10) * numAlign - 55;
+      if (ver >= 7) result -= 36;
+    }
+    return result;
+  }
+
+  function dataCodewords(ver) {
+    return Math.floor(rawModules(ver) / 8) - ECC_PER_BLOCK[ver] * NUM_BLOCKS[ver];
+  }
+
+  function utf8Bytes(text) {
+    return Array.from(new TextEncoder().encode(String(text)));
+  }
+
+  function maxBytes(ver) {
+    return Math.floor((dataCodewords(ver) * 8 - 4 - (ver <= 9 ? 8 : 16)) / 8);
+  }
+
+  function interleave(data, ver) {
+    const numBlocks = NUM_BLOCKS[ver];
+    const eccLen = ECC_PER_BLOCK[ver];
+    const rawCw = Math.floor(rawModules(ver) / 8);
+    const numShort = numBlocks - (rawCw % numBlocks);
+    const shortLen = Math.floor(rawCw / numBlocks);
+    const blocks = [];
+    let k = 0;
+    for (let i = 0; i < numBlocks; i++) {
+      const dat = data.slice(k, k + shortLen - eccLen + (i < numShort ? 0 : 1));
+      k += dat.length;
+      const ecc = rsRemainder(dat, eccLen);
+      if (i < numShort) dat.push(0);
+      blocks.push(dat.concat(ecc));
+    }
+    const result = [];
+    for (let i = 0; i < blocks[0].length; i++) {
+      for (let j = 0; j < numBlocks; j++) {
+        if (i !== shortLen - eccLen || j >= numShort) result.push(blocks[j][i]);
+      }
+    }
+    return result;
+  }
+
+  function maskBit(mask, x, y) {
+    switch (mask) {
+      case 0: return (x + y) % 2 === 0;
+      case 1: return y % 2 === 0;
+      case 2: return x % 3 === 0;
+      case 3: return (x + y) % 3 === 0;
+      case 4: return (Math.floor(x / 3) + Math.floor(y / 2)) % 2 === 0;
+      case 5: return ((x * y) % 2) + ((x * y) % 3) === 0;
+      case 6: return ((((x * y) % 2) + ((x * y) % 3)) % 2) === 0;
+      default: return ((((x + y) % 2) + ((x * y) % 3)) % 2) === 0;
+    }
+  }
+
+  function penalty(mod, size) {
+    let score = 0;
+    const lines = [];
+    for (let y = 0; y < size; y++) lines.push(mod[y].map((v) => (v ? "1" : "0")).join(""));
+    for (let x = 0; x < size; x++) {
+      let s = "";
+      for (let y = 0; y < size; y++) s += mod[y][x] ? "1" : "0";
+      lines.push(s);
+    }
+    lines.forEach((s) => {
+      let run = 1;
+      for (let i = 1; i <= s.length; i++) {
+        if (i < s.length && s[i] === s[i - 1]) {
+          run++;
+        } else {
+          if (run >= 5) score += 3 + (run - 5);
+          run = 1;
+        }
+      }
+      ["00001011101", "10111010000"].forEach((pat) => {
+        let idx = s.indexOf(pat);
+        while (idx !== -1) {
+          score += 40;
+          idx = s.indexOf(pat, idx + 1);
+        }
+      });
+    });
+    let dark = 0;
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        if (mod[y][x]) dark++;
+        if (x < size - 1 && y < size - 1) {
+          const v = mod[y][x];
+          if (v === mod[y][x + 1] && v === mod[y + 1][x] && v === mod[y + 1][x + 1]) score += 3;
+        }
+      }
+    }
+    const total = size * size;
+    score += (Math.ceil(Math.abs(dark * 20 - total * 10) / total) - 1) * 10;
+    return score;
+  }
+
+  function encode(text) {
+    const bytes = utf8Bytes(text);
+    let ver = 1;
+    while (ver <= MAX_VERSION && bytes.length > maxBytes(ver)) ver++;
+    if (ver > MAX_VERSION) {
+      throw new Error("QR-Text zu lang (max. " + maxBytes(MAX_VERSION) + " Zeichen)");
+    }
+
+    // Bitstrom aufbauen
+    const bits = [];
+    const put = (val, len) => {
+      for (let i = len - 1; i >= 0; i--) bits.push((val >>> i) & 1);
+    };
+    put(4, 4);
+    put(bytes.length, ver <= 9 ? 8 : 16);
+    bytes.forEach((b) => put(b, 8));
+    const capBits = dataCodewords(ver) * 8;
+    put(0, Math.min(4, capBits - bits.length));
+    while (bits.length % 8 !== 0) bits.push(0);
+    for (let pad = 0xec; bits.length < capBits; pad ^= 0xec ^ 0x11) put(pad, 8);
+    const data = [];
+    for (let i = 0; i < bits.length; i += 8) {
+      let v = 0;
+      for (let j = 0; j < 8; j++) v = (v << 1) | bits[i + j];
+      data.push(v);
+    }
+    const codewords = interleave(data, ver);
+
+    // Matrix + Funktionsmuster
+    const size = ver * 4 + 17;
+    const mod = Array.from({ length: size }, () => new Array(size).fill(false));
+    const isFn = Array.from({ length: size }, () => new Array(size).fill(false));
+    const setFn = (x, y, dark) => {
+      mod[y][x] = dark;
+      isFn[y][x] = true;
+    };
+
+    for (let i = 0; i < size; i++) {
+      setFn(6, i, i % 2 === 0);
+      setFn(i, 6, i % 2 === 0);
+    }
+    const finder = (cx, cy) => {
+      for (let dy = -4; dy <= 4; dy++) {
+        for (let dx = -4; dx <= 4; dx++) {
+          const dist = Math.max(Math.abs(dx), Math.abs(dy));
+          const xx = cx + dx;
+          const yy = cy + dy;
+          if (xx >= 0 && xx < size && yy >= 0 && yy < size) setFn(xx, yy, dist !== 2 && dist !== 4);
+        }
+      }
+    };
+    finder(3, 3);
+    finder(size - 4, 3);
+    finder(3, size - 4);
+
+    if (ver > 1) {
+      const numAlign = Math.floor(ver / 7) + 2;
+      const step = ver === 32 ? 26 : Math.ceil((ver * 4 + 4) / (numAlign * 2 - 2)) * 2;
+      const pos = [6];
+      for (let p = size - 7; pos.length < numAlign; p -= step) pos.splice(1, 0, p);
+      for (let i = 0; i < numAlign; i++) {
+        for (let j = 0; j < numAlign; j++) {
+          if ((i === 0 && j === 0) || (i === 0 && j === numAlign - 1) || (i === numAlign - 1 && j === 0)) continue;
+          for (let dy = -2; dy <= 2; dy++) {
+            for (let dx = -2; dx <= 2; dx++) {
+              setFn(pos[i] + dx, pos[j] + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
+            }
+          }
+        }
+      }
+    }
+
+    const drawFormat = (mask) => {
+      const fdata = (0 << 3) | mask; // Stufe M = 00
+      let rem = fdata;
+      for (let i = 0; i < 10; i++) rem = (rem << 1) ^ ((rem >>> 9) * 0x537);
+      const fbits = ((fdata << 10) | rem) ^ 0x5412;
+      const bit = (i) => ((fbits >>> i) & 1) !== 0;
+      for (let i = 0; i <= 5; i++) setFn(8, i, bit(i));
+      setFn(8, 7, bit(6));
+      setFn(8, 8, bit(7));
+      setFn(7, 8, bit(8));
+      for (let i = 9; i < 15; i++) setFn(14 - i, 8, bit(i));
+      for (let i = 0; i < 8; i++) setFn(size - 1 - i, 8, bit(i));
+      for (let i = 8; i < 15; i++) setFn(8, size - 15 + i, bit(i));
+      setFn(8, size - 8, true);
+    };
+    drawFormat(0);
+
+    if (ver >= 7) {
+      let rem = ver;
+      for (let i = 0; i < 12; i++) rem = (rem << 1) ^ ((rem >>> 11) * 0x1f25);
+      const vbits = (ver << 12) | rem;
+      for (let i = 0; i < 18; i++) {
+        const dark = ((vbits >>> i) & 1) !== 0;
+        const a = size - 11 + (i % 3);
+        const b = Math.floor(i / 3);
+        setFn(a, b, dark);
+        setFn(b, a, dark);
+      }
+    }
+
+    // Daten im Zickzack platzieren
+    let bi = 0;
+    for (let right = size - 1; right >= 1; right -= 2) {
+      if (right === 6) right = 5;
+      for (let vert = 0; vert < size; vert++) {
+        for (let j = 0; j < 2; j++) {
+          const x = right - j;
+          const upward = ((right + 1) & 2) === 0;
+          const y = upward ? size - 1 - vert : vert;
+          if (!isFn[y][x] && bi < codewords.length * 8) {
+            mod[y][x] = ((codewords[bi >>> 3] >>> (7 - (bi & 7))) & 1) !== 0;
+            bi++;
+          }
+        }
+      }
+    }
+
+    // Beste Maske wählen
+    const applyMask = (mask) => {
+      for (let y = 0; y < size; y++) {
+        for (let x = 0; x < size; x++) {
+          if (!isFn[y][x] && maskBit(mask, x, y)) mod[y][x] = !mod[y][x];
+        }
+      }
+    };
+    let bestMask = 0;
+    let bestScore = Infinity;
+    for (let m = 0; m < 8; m++) {
+      applyMask(m);
+      drawFormat(m);
+      const score = penalty(mod, size);
+      if (score < bestScore) {
+        bestScore = score;
+        bestMask = m;
+      }
+      applyMask(m); // rückgängig
+    }
+    applyMask(bestMask);
+    drawFormat(bestMask);
+
+    return { size: size, version: ver, modules: mod };
+  }
+
+  // SVG als Data-URI (Vektor, bleibt beim Drucken gestochen scharf). quiet = Ruhezone in Modulen.
+  function toSvgDataUri(text, quiet) {
+    const q = quiet == null ? 4 : quiet;
+    const qr = encode(text);
+    const total = qr.size + q * 2;
+    let d = "";
+    for (let y = 0; y < qr.size; y++) {
+      let x = 0;
+      while (x < qr.size) {
+        if (qr.modules[y][x]) {
+          let len = 1;
+          while (x + len < qr.size && qr.modules[y][x + len]) len++;
+          d += `M${x + q} ${y + q}h${len}v1h-${len}z`;
+          x += len;
+        } else {
+          x++;
+        }
+      }
+    }
+    const svg =
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} ${total}" shape-rendering="crispEdges">` +
+      `<rect width="${total}" height="${total}" fill="#ffffff"/><path d="${d}" fill="#000000"/></svg>`;
+    return "data:image/svg+xml;utf8," + encodeURIComponent(svg);
+  }
+
+  // Fehler-Platzhalter (rotes Kreuz) – absichtlich NICHT scannbar und klar erkennbar
+  function errorSvgDataUri() {
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#fff"/>' +
+      '<rect x="6" y="6" width="88" height="88" fill="none" stroke="#dc2626" stroke-width="6"/>' +
+      '<path d="M26 26L74 74M74 26L26 74" stroke="#dc2626" stroke-width="8"/></svg>';
+    return "data:image/svg+xml;utf8," + encodeURIComponent(svg);
+  }
+
+  return { encode: encode, toSvgDataUri: toSvgDataUri, errorSvgDataUri: errorSvgDataUri, maxBytes: maxBytes, MAX_VERSION: MAX_VERSION };
+})();
+
+
+const qrCache = new Map();
+let qrErrorCount = 0;
+
+// Liefert eine SVG-Data-URI oder null, wenn der Text nicht in einen QR-Code passt.
+function createQR(text) {
+  const payload = String(text || "SYS-001");
+  if (qrCache.has(payload)) return qrCache.get(payload);
+  let uri = null;
+  try {
+    uri = QR.toSvgDataUri(payload, 4);
+  } catch (e) {
+    uri = null;
+  }
+  if (qrCache.size > 600) qrCache.clear();
+  qrCache.set(payload, uri);
+  return uri;
+}
+
+/* ==========================================
+   LocalStorage
+========================================== */
+function saveSettings() {
+  let settings = null;
+  try {
+    settings = {
+      manufacturer: manufacturer.value,
+      boxType: boxType.value,
+      customWidth: customWidth.value,
+      customHeight: customHeight.value,
+      customBannerText: customBannerText.value,
+      customBannerSub: customBannerSub.value,
+      customBannerPalette: customBannerPalette.value,
+      customBannerStyle: customBannerStyle.value,
+      bannerFitMode: bannerFitMode.value,
+      bannerHeightRange: bannerHeightRange.value,
+      bannerPosYRange: bannerPosYRange.value,
+      imageFitMode: imageFitMode.value,
+      imageAlign: imageAlign.value,
+      imageWidthRange: imageWidthRange.value,
+      showPhoto: togglePhoto.checked,
+      showItems: toggleItems.checked,
+      showQr: toggleQr.checked,
+      cutMarks: toggleCutMarks.checked,
+      showDims: toggleDims.checked,
+      printMode: printMode.value,
+      title: title.value,
+      inventory: inventory.value,
+      category: category.value,
+      bannerUrl: bannerUrl.value,
+      photoUrl: photoUrl.value,
+      items: items.value,
+      qrText: qrText.value,
+      count: count.value,
+      uploadedImage: uploadedImage,
+      customBannerDataUrl: customBannerDataUrl
+    };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+  } catch (e) {
+    // Speicher voll (große Bilder): ohne Bilder erneut versuchen und einmalig warnen
+    try {
+      if (!settings) throw e;
+      settings.uploadedImage = "";
+      settings.customBannerDataUrl = "";
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+      if (!window.__storageWarned) {
+        window.__storageWarned = true;
+        showToast("Browser-Speicher voll: Bilder werden nicht dauerhaft gespeichert.", "error");
+      }
+    } catch (e2) {
+      console.warn("LocalStorage error:", e2);
+    }
+  }
+}
+
+function loadSettings() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return;
+    const data = JSON.parse(raw);
+    if (!data || typeof data !== "object") return;
+
+    if (data.manufacturer && manufacturers[data.manufacturer]) manufacturer.value = data.manufacturer;
+    if (data.boxType === "metabo") data.boxType = "metabox"; // Altlast aus v3.2
+    if (data.boxType && formats[data.boxType]) {
+      boxType.value = data.boxType;
+      customWidth.value = data.customWidth || formats[data.boxType].widthMm;
+      customHeight.value = data.customHeight || formats[data.boxType].heightMm;
+    }
+    if (data.customBannerText) customBannerText.value = data.customBannerText;
+    if (data.customBannerSub) customBannerSub.value = data.customBannerSub;
+    if (data.customBannerPalette) customBannerPalette.value = data.customBannerPalette;
+    if (data.customBannerStyle) customBannerStyle.value = data.customBannerStyle;
+
+    if (data.bannerFitMode) bannerFitMode.value = data.bannerFitMode;
+    if (data.bannerHeightRange) {
+      bannerHeightRange.value = data.bannerHeightRange;
+      bannerHeightVal.textContent = data.bannerHeightRange;
+    }
+    if (data.bannerPosYRange) {
+      bannerPosYRange.value = data.bannerPosYRange;
+      bannerPosYVal.textContent = data.bannerPosYRange;
+    }
+    if (data.imageFitMode) imageFitMode.value = data.imageFitMode;
+    if (data.imageAlign) imageAlign.value = data.imageAlign;
+    if (data.imageWidthRange) {
+      imageWidthRange.value = data.imageWidthRange;
+      imageWidthVal.textContent = data.imageWidthRange;
+    }
+
+    if (typeof data.showPhoto === "boolean") togglePhoto.checked = data.showPhoto;
+    if (typeof data.showItems === "boolean") toggleItems.checked = data.showItems;
+    if (typeof data.showQr === "boolean") toggleQr.checked = data.showQr;
+    if (typeof data.cutMarks === "boolean") toggleCutMarks.checked = data.cutMarks;
+    if (typeof data.showDims === "boolean") toggleDims.checked = data.showDims;
+    if (data.printMode && ["auto", "a4p", "a4l", "label"].includes(data.printMode)) printMode.value = data.printMode;
+
+    if (typeof data.title === "string") title.value = data.title;
+    if (typeof data.inventory === "string") inventory.value = data.inventory;
+    if (typeof data.category === "string") setCategory(data.category);
+    if (typeof data.bannerUrl === "string") bannerUrl.value = data.bannerUrl;
+    if (typeof data.photoUrl === "string") photoUrl.value = data.photoUrl;
+    if (typeof data.items === "string") items.value = data.items;
+    if (typeof data.qrText === "string") qrText.value = data.qrText;
+    if (data.count) count.value = data.count;
+    uploadedImage = isDataImage(data.uploadedImage) ? data.uploadedImage : "";
+    customBannerDataUrl = isDataImage(data.customBannerDataUrl) ? data.customBannerDataUrl : "";
+    manufacturers.custom.banner = customBannerDataUrl;
+  } catch (e) {
+    console.warn("Load settings error:", e);
+  }
+}
+
+/* ==========================================
+   Etikett rendern (inkl. Skalierungsreglern)
+========================================== */
+function buildLabelElement(itemData) {
+  const dim = getActiveFormatDimensions();
+  const mKey = (itemData.manufacturer || "neutral").toLowerCase().trim();
+  const config = manufacturers[mKey] || manufacturers.neutral;
+
+  let sizeClass = "size-wide";
+  const ratio = dim.widthMm / dim.heightMm;
+  if (dim.heightMm <= 30 || dim.widthMm <= 56) sizeClass = "size-micro size-nano";
+  else if (dim.heightMm <= 42 || dim.widthMm <= 72) sizeClass = "size-micro";
+  else if (ratio <= 1.45 && dim.heightMm >= 55) sizeClass = "size-tall";
+  else if (dim.widthMm >= 120 && dim.heightMm <= 45) sizeClass = "size-strip";
+  else if (dim.widthMm <= 125) sizeClass = "size-card";
+
+  const isMicro = sizeClass.includes("size-micro");
+  const isNano = sizeClass.includes("size-nano");
+  const cutClass = toggleCutMarks.checked ? "cut-marks" : "";
+
+  const label = document.createElement("div");
+  label.className = `label ${config.css} ${sizeClass} ${cutClass}`.trim();
+  label.style.width = dim.widthCss;
+  label.style.height = dim.heightCss;
+
+  // ---- Skalierung: Schrift und Abstände folgen der Etikettengröße (v3.3)
+  const s = Math.min(1, Math.max(0.72, Math.min(dim.heightMm / 60, dim.widthMm / 130)));
+  label.style.setProperty("--s", s.toFixed(3));
+
+  const bHeightPct = parseInt(bannerHeightRange.value, 10) || 22;
+  const bPosY = parseInt(bannerPosYRange.value, 10);
+  const bPosYSafe = isNaN(bPosY) ? 35 : bPosY;
+  const bFit = bannerFitMode.value || "cover";
+
+  const borderMm = 1.85; // 2 × 3,5 px Rahmen
+  const innerH = Math.max(4, dim.heightMm - borderMm - (dim.heightMm * bHeightPct) / 100 - 2 * 2.5 * s);
+  const innerW = Math.max(10, dim.widthMm - borderMm - 2 * 3.5 * s);
+
+  // 1. Banner mit Skalierung & Y-Fokus
+  const banner = document.createElement("div");
+  banner.className = "banner";
+  let activeBanner = safeImageUrl(itemData.bannerUrl) || config.banner;
+  if (mKey === "custom") {
+    if (!customBannerDataUrl) customBannerDataUrl = generateCustomBannerSvg();
+    activeBanner = customBannerDataUrl;
+  }
+
+  if (activeBanner) banner.style.backgroundImage = cssUrl(activeBanner);
+  banner.style.height = `${bHeightPct}%`;
+  banner.style.backgroundPosition = `center ${bPosYSafe}%`;
+  if (bFit === "contain") {
+    banner.style.backgroundSize = "contain";
+    banner.style.backgroundColor = config.color || "#111";
+  } else if (bFit === "stretch") {
+    banner.style.backgroundSize = "100% 100%";
+  } else {
+    banner.style.backgroundSize = "cover";
+  }
+
+  // 2. Content
+  const content = document.createElement("div");
+  content.className = "content";
+
+  const showPhoto = togglePhoto.checked && !isMicro;
+  const showQr = toggleQr.checked;
+
+  const imgWidthPct = parseInt(imageWidthRange.value, 10) || 25;
+  const qrWidthPct = isNano ? 36 : (isMicro ? 30 : 26);
+  const middleWidthPct = Math.max(20, 100 - (showPhoto ? imgWidthPct : 0) - (showQr ? qrWidthPct : 0));
+
+  // fr-Einheiten statt Prozent: Spaltenlücken laufen sonst über den Rand hinaus
+  const cols = [];
+  if (showPhoto) cols.push(imgWidthPct);
+  cols.push(middleWidthPct);
+  if (showQr) cols.push(qrWidthPct);
+  content.style.gridTemplateColumns = cols.map((c) => `minmax(0, ${c}fr)`).join(" ");
+  const colSum = cols.reduce((a, b) => a + b, 0);
+  const usableW = innerW - (cols.length - 1) * 3 * s;
+  const colMm = (pct) => (usableW * pct) / colSum;
+
+  // QR-Größe aus dem verfügbaren Platz berechnen
+  let qrMm = 0;
+  let showCaption = false;
+  if (showQr) {
+    const capW = colMm(qrWidthPct) - 2.4;
+    const full = Math.min(innerH, capW, 28);
+    const withCap = Math.min(innerH - 3.2 * s, capW, 28);
+    if (withCap >= 9 && withCap >= 0.8 * full) {
+      qrMm = withCap;
+      showCaption = true;
+    } else {
+      qrMm = Math.max(6, full);
+    }
+  }
+
+  // Wie viele Zeilen der Inhaltsliste passen wirklich?
+  const middleMm = colMm(middleWidthPct);
+  const metaRows = middleMm < 44 && !isNano ? 2 : 1;
+  const reservedMm = (5.24 + 1.2 + metaRows * 4.6 + 1.5) * s;
+  const itemLines = Math.max(0, Math.min(14, Math.floor((innerH - reservedMm) / (3.62 * s))));
+  const hasItemText = String(itemData.items || "").trim().length > 0;
+  const showItems = toggleItems.checked && itemLines >= 1 && hasItemText;
+
+  // Spalte 1: Bild & Ausrichtung
+  if (showPhoto) {
+    const photoWrap = document.createElement("div");
+    photoWrap.className = "photo-wrap";
+    const alignVal = imageAlign.value || "center";
+    photoWrap.style.justifyContent = alignVal === "left" ? "flex-start" : (alignVal === "right" ? "flex-end" : "center");
+
+    const img = document.createElement("img");
+    img.className = "photo";
+    img.alt = itemData.title || "Werkzeug";
+    const fallbackSvg = createCategoryToolSvg(itemData.category, config.color);
+    img.src = safeImageUrl(itemData.photoSrc) || fallbackSvg;
+    img.onerror = function () {
+      this.onerror = null;
+      this.src = fallbackSvg;
+    };
+    const iFit = imageFitMode.value || "contain";
+    img.style.objectFit = iFit;
+
+    photoWrap.appendChild(img);
+    content.appendChild(photoWrap);
+  }
+
+  // Spalte 2: Info Col
+  const infoCol = document.createElement("div");
+  infoCol.className = "info-col";
+
+  const titleDiv = document.createElement("div");
+  titleDiv.className = "title";
+  titleDiv.textContent = itemData.title || "UNBENANNT";
+
+  const metaRow = document.createElement("div");
+  metaRow.className = "meta-row";
+
+  const invSpan = document.createElement("span");
+  invSpan.className = "inventory";
+  invSpan.textContent = "INV: " + (itemData.inventory || "---");
+
+  const catSpan = document.createElement("span");
+  catSpan.className = "category";
+  catSpan.textContent = itemData.category || "Allgemein";
+
+  metaRow.appendChild(invSpan);
+  metaRow.appendChild(catSpan);
+
+  if (toggleDims.checked) {
+    const boxSpan = document.createElement("span");
+    boxSpan.className = "box-badge";
+    boxSpan.textContent = `${dim.widthMm}×${dim.heightMm} mm`;
+    metaRow.appendChild(boxSpan);
+  }
+
+  infoCol.appendChild(titleDiv);
+  infoCol.appendChild(metaRow);
+
+  if (showItems) {
+    const itemsDiv = document.createElement("div");
+    itemsDiv.className = "items";
+    itemsDiv.style.webkitLineClamp = String(itemLines);
+    itemsDiv.style.lineClamp = String(itemLines);
+    itemsDiv.textContent = String(itemData.items || "").replace(/\\n/g, "\n");
+    infoCol.appendChild(itemsDiv);
+  }
+
+  content.appendChild(infoCol);
+
+  // Spalte 3: QR Code (echt, offline erzeugt)
+  if (showQr) {
+    const qrWrap = document.createElement("div");
+    qrWrap.className = "qr-wrap";
+
+    const qrValue = itemData.qrText || itemData.inventory || "SYS-001";
+    const qrImg = document.createElement("img");
+    qrImg.className = "qr";
+    qrImg.alt = "QR " + qrValue;
+    qrImg.style.setProperty("--qr", qrMm.toFixed(2) + "mm");
+
+    const uri = createQR(qrValue);
+    if (uri) {
+      qrImg.src = uri;
+    } else {
+      qrImg.src = QR.errorSvgDataUri();
+      qrImg.title = "QR-Text zu lang";
+      qrErrorCount++;
+    }
+    qrWrap.appendChild(qrImg);
+
+    if (showCaption) {
+      const qrCaption = document.createElement("div");
+      qrCaption.className = "qr-caption";
+      qrCaption.textContent = qrValue;
+      qrWrap.appendChild(qrCaption);
+    }
+    content.appendChild(qrWrap);
+  }
+
+  label.appendChild(banner);
+  label.appendChild(content);
+
+  return label;
+}
+
+// Zu lange Titel verkleinern (bis 60 %), erst danach wird mit „…“ gekürzt
+function fitTitles() {
+  sheet.querySelectorAll(".title").forEach((el) => {
+    el.style.fontSize = "";
+    if (el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0) {
+      const fs = parseFloat(getComputedStyle(el).fontSize);
+      const k = Math.max(0.6, (el.clientWidth / el.scrollWidth) * 0.97);
+      el.style.fontSize = (fs * k).toFixed(2) + "px";
+    }
+  });
+}
+
+/* ==========================================
+   Vorschau & Tabelle
+========================================== */
+function searchInventory(query, sourceArray) {
+  const q = query.toLowerCase();
+  return sourceArray.filter((item) =>
+    (item.inventory || "").toLowerCase().includes(q) ||
+    (item.title || "").toLowerCase().includes(q) ||
+    (item.category || "").toLowerCase().includes(q) ||
+    (item.items || "").toLowerCase().includes(q) ||
+    (item.manufacturer || "").toLowerCase().includes(q)
+  );
+}
+
+function renderLabelsAndTable(sourceList) {
+  sheet.innerHTML = "";
+  inventoryBody.innerHTML = "";
+  qrErrorCount = 0;
+
+  const dim = getActiveFormatDimensions();
+  sidebarMmBadge.textContent = `${dim.widthMm} × ${dim.heightMm} mm`;
+  previewDimBadge.textContent = `${dim.label} • ${dim.widthMm} × ${dim.heightMm} mm`;
+
+  const query = (searchInput.value || "").trim();
+  const filtered = query ? searchInventory(query, sourceList) : sourceList;
+  tableCount.textContent = filtered.length;
+
+  filtered.forEach((itemData) => {
+    const labelEl = buildLabelElement(itemData);
+    sheet.appendChild(labelEl);
+
+    const mConfig = manufacturers[(itemData.manufacturer || "neutral").toLowerCase()] || manufacturers.neutral;
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td style="font-family:monospace;font-weight:700;color:var(--accent);">${escapeHtml(itemData.inventory)}</td>
+      <td style="font-weight:700;">${escapeHtml(itemData.title)}</td>
+      <td>${escapeHtml(itemData.category)}</td>
+      <td>${escapeHtml(mConfig.name)}</td>
+      <td style="font-family:monospace;font-size:11px;color:#94a3b8;">${dim.widthMm}×${dim.heightMm} mm</td>
+    `;
+    inventoryBody.appendChild(tr);
+  });
+
+  fitTitles();
+  if (qrErrorCount > 0) {
+    showToast(`${qrErrorCount} QR-Code(s) zu lang (max. ${QR.maxBytes(QR.MAX_VERSION)} Zeichen) – rotes Kreuz statt Code.`, "error");
+  }
+}
+
+function generateLabels() {
+  isCsvMode = false;
+  exitCsvModeBtn.style.display = "none";
+  previewModeInfo.textContent = "Live-Vorschau (Original-Proportionen)";
+
+  const amount = Math.min(200, Math.max(1, parseInt(count.value, 10) || 1));
+  const baseInv = inventory.value || "SYS-001";
+  labelDB = [];
+
+  for (let i = 0; i < amount; i++) {
+    let currentInv = baseInv;
+    if (amount > 1) {
+      const match = baseInv.match(/^(.*?)(\d+)$/);
+      if (match) {
+        const prefix = match[1];
+        const startNum = parseInt(match[2], 10);
+        const padLen = match[2].length;
+        currentInv = prefix + String(startNum + i).padStart(padLen, "0");
+      } else {
+        currentInv = `${baseInv}-${i + 1}`;
+      }
+    }
+
+    labelDB.push({
+      title: title.value,
+      inventory: currentInv,
+      category: category.value,
+      items: items.value,
+      manufacturer: manufacturer.value,
+      bannerUrl: bannerUrl.value.trim(),
+      photoSrc: uploadedImage || photoUrl.value.trim(),
+      qrText: amount > 1 ? currentInv : (qrText.value || currentInv)
+    });
+  }
+
+  renderLabelsAndTable(labelDB);
+  saveSettings();
+}
+
+/* ==========================================
+   CSV Import
+========================================== */
+function generateImportedLabels() {
+  if (!importedLabels.length) return;
+  isCsvMode = true;
+  csvHintShown = false;
+  exitCsvModeBtn.style.display = "block";
+  previewModeInfo.textContent = `CSV-Stapelmodus (${importedLabels.length} Datensätze)`;
+  labelDB = importedLabels.slice();
+  renderLabelsAndTable(labelDB);
+}
+
+/* RFC-4180-nahes CSV-Parsen: Anführungszeichen, Kommas/Semikolons in Feldern, Zeilenumbrüche */
+function parseCsv(text) {
+  text = String(text).replace(/^\uFEFF/, "");
+
+  // Trennzeichen anhand der ersten Zeile (außerhalb von Anführungszeichen) bestimmen
+  const counts = { ";": 0, ",": 0, "\t": 0 };
+  let q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '"') q = !q;
+    else if (!q && (ch === "\n" || ch === "\r")) break;
+    else if (!q && counts[ch] !== undefined) counts[ch]++;
+  }
+  let delim = ";";
+  if (counts[";"] >= counts[","] && counts[";"] >= counts["\t"]) delim = ";";
+  else if (counts[","] >= counts["\t"]) delim = ",";
+  else delim = "\t";
+  if (counts[";"] === 0 && counts[","] === 0 && counts["\t"] === 0) delim = ";";
+
+  const rows = [];
+  let row = [];
+  let field = "";
+  let inQ = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQ) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else {
+          inQ = false;
+        }
+      } else {
+        field += ch;
+      }
+    } else if (ch === '"' && field.length === 0) {
+      inQ = true;
+    } else if (ch === delim) {
+      row.push(field);
+      field = "";
+    } else if (ch === "\n" || ch === "\r") {
+      if (ch === "\r" && text[i + 1] === "\n") i++;
+      row.push(field);
+      field = "";
+      rows.push(row);
+      row = [];
+    } else {
+      field += ch;
+    }
+  }
+  if (field.length > 0 || row.length > 0) {
+    row.push(field);
+    rows.push(row);
+  }
+  return rows
+    .map((r) => r.map((c) => c.trim()))
+    .filter((r) => r.some((c) => c.length > 0));
+}
+
+function findManufacturerKey(value) {
+  const v = String(value || "").toLowerCase().trim();
+  if (!v) return "";
+  if (manufacturers[v]) return v;
+  return Object.keys(manufacturers).find((k) => String(manufacturers[k].name || "").toLowerCase() === v) || "";
+}
+
+function importCSV(text) {
+  const rows = parseCsv(text);
+  if (rows.length === 0) {
+    showToast("CSV ist leer.", "error");
+    return;
+  }
+
+  // Kopfzeile erkennen und Spalten nach Namen zuordnen (sonst feste Reihenfolge)
+  const names = {
+    title: ["titel", "title", "bezeichnung", "name"],
+    inv: ["inventar", "inventarnummer", "inv", "nr", "id"],
+    cat: ["kategorie", "category"],
+    items: ["inhalt", "items", "inhaltsliste"],
+    manuf: ["hersteller", "manufacturer", "marke"],
+    qr: ["qr", "qr-text", "qrtext"]
+  };
+  const head = rows[0].map((c) => c.toLowerCase());
+  const looksLikeHeader = head.some((h) => Object.values(names).some((list) => list.includes(h)));
+  const col = { title: 0, inv: 1, cat: 2, items: 3, manuf: 4, qr: -1 };
+  let startIdx = 0;
+  if (looksLikeHeader) {
+    startIdx = 1;
+    Object.keys(names).forEach((k) => {
+      const idx = head.findIndex((h) => names[k].includes(h));
+      if (idx >= 0) col[k] = idx;
+    });
+  }
+  const get = (cols, k) => (col[k] >= 0 && col[k] < cols.length ? cols[col[k]] : "");
+
+  importedLabels = [];
+  let skipped = 0;
+  for (let i = startIdx; i < rows.length; i++) {
+    const cols = rows[i];
+    if (cols.length < 2 && !get(cols, "title")) {
+      skipped++;
+      continue;
+    }
+    const itemInv = get(cols, "inv") || `CSV-${i + 1 - startIdx}`;
+    const mKey = findManufacturerKey(get(cols, "manuf"));
+
+    importedLabels.push({
+      title: get(cols, "title") || "Unbenannt",
+      inventory: itemInv,
+      category: get(cols, "cat") || category.value,
+      items: get(cols, "items").replace(/\|/g, "\n"),
+      manufacturer: mKey || manufacturer.value,
+      bannerUrl: bannerUrl.value.trim(),
+      photoSrc: uploadedImage || photoUrl.value.trim(),
+      qrText: get(cols, "qr") || itemInv
+    });
+  }
+
+  if (importedLabels.length === 0) {
+    showToast("Keine gültigen Datensätze.", "error");
+    return;
+  }
+
+  showToast(`${importedLabels.length} Etiketten aus CSV importiert!` + (skipped ? ` (${skipped} Zeilen übersprungen)` : ""), "success");
+  generateImportedLabels();
+}
+
+// Datei lesen: erst UTF-8 (strikt), bei Umlaut-Fehlern Windows-1252 (typisch für Excel)
+function readCsvFile(file) {
+  const reader = new FileReader();
+  reader.onload = function (ev) {
+    let text;
+    try {
+      text = new TextDecoder("utf-8", { fatal: true }).decode(ev.target.result);
+    } catch (err) {
+      text = new TextDecoder("windows-1252").decode(ev.target.result);
+    }
+    importCSV(text);
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+csvImport.addEventListener("change", function (e) {
+  if (e.target.files && e.target.files[0]) readCsvFile(e.target.files[0]);
+});
+
+importCsvBtn.addEventListener("click", function () {
+  if (csvImport.files && csvImport.files[0]) {
+    readCsvFile(csvImport.files[0]);
+  } else {
+    showToast("Bitte zuerst eine CSV-Datei wählen.", "error");
+  }
+});
+
+sampleCsvBtn.addEventListener("click", function () {
+  const sample = [
+    "Titel;Inventar;Kategorie;Inhalt;Hersteller",
+    "AKKU BOHRSCHRAUBER 18V;SYS-101;Elektro;2x 5.0Ah Akku|Schnellladegerät|Bit-Kassette;dewalt",
+    "STICHSÄGE PENDELHUB;SYS-102;Holz;Stichsäge GST 18V|Sägeblätter-Set|Absaugadapter;bosch",
+    "SCHLAGSCHRAUBER 1/2 ZOLL;SYS-103;Metall;M18 FUEL Schlagschrauber|Kraftnuss-Satz;milwaukee",
+    "TAUCHSÄGE TS 55 FEQ;SYS-104;Holz;Tauchsäge TS 55|2x Sägeblatt|Splitterschutz;festool",
+    "ZANGEN-SET 5-TLG;SYS-105;Sanitär;Cobra Wasserpumpenzange|Seitenschneider;knipex",
+    '"KABELTROMMEL 25 m, 3x1,5";SYS-106;Elektro;"Trommel 25 m|Verlängerung; 16 A";neutral'
+  ].join("\r\n");
+
+  // BOM, damit Excel die Umlaute direkt richtig anzeigt
+  const blob = new Blob(["\uFEFF" + sample], { type: "text/csv;charset=utf-8;" });
+  downloadBlob(blob, "Werkstatt_Muster_Import.csv");
+  showToast("Muster-CSV heruntergeladen.", "info");
+});
+
+exitCsvModeBtn.addEventListener("click", function () {
+  csvImport.value = "";
+  importedLabels = [];
+  generateLabels();
+  showToast("Zurück zum Einzel-Editor.", "info");
+});
+
+/* ==========================================
+   Gespeicherte Projekte & Backup
+========================================== */
+function renderSavedProjects() {
+  const projects = readProjects();
+  savedProjectsCount.textContent = projects.length;
+  savedProjectsBody.innerHTML = "";
+
+  if (projects.length === 0) {
+    savedProjectsBody.innerHTML = `<tr><td colspan="4" style="color:#64748b;text-align:center;padding:16px;">Noch keine Projekte gespeichert.</td></tr>`;
+    return;
+  }
+
+  projects.forEach((p, idx) => {
+    const tr = document.createElement("tr");
+    const dimText = p.customWidth && p.customHeight ? `${p.customWidth}×${p.customHeight} mm` : (p.boxType || "systainerM");
+    tr.innerHTML = `
+      <td style="font-family:monospace;font-weight:700;color:var(--accent);">${escapeHtml(p.inventory)}</td>
+      <td style="font-weight:700;">${escapeHtml(p.title)}</td>
+      <td style="font-size:11px;color:#94a3b8;">${escapeHtml(dimText)}</td>
+      <td style="text-align:right;white-space:nowrap;">
+        <button type="button" class="btn-load-sm" data-load="${idx}">Laden</button>
+        <button type="button" class="btn-danger-sm" data-del="${idx}">✕</button>
+      </td>
+    `;
+    savedProjectsBody.appendChild(tr);
+  });
+
+  savedProjectsBody.querySelectorAll("[data-load]").forEach((btn) => {
+    btn.addEventListener("click", function () {
+      const idx = parseInt(this.getAttribute("data-load"), 10);
+      const list = readProjects();
+      const p = list[idx];
+      if (!p) return;
+
+      title.value = p.title || "";
+      inventory.value = p.inventory || "";
+      setCategory(p.category || "Elektro");
+      if (p.manufacturer && manufacturers[p.manufacturer]) manufacturer.value = p.manufacturer;
+      if (p.boxType === "metabo") p.boxType = "metabox";
+      if (p.boxType && formats[p.boxType]) boxType.value = p.boxType;
+      if (p.customWidth) customWidth.value = p.customWidth;
+      if (p.customHeight) customHeight.value = p.customHeight;
+      items.value = p.items || "";
+      qrText.value = p.qrText || p.inventory || "";
+
+      generateLabels();
+      showToast(`Projekt „${p.title}“ geladen.`, "success");
+    });
+  });
+
+  savedProjectsBody.querySelectorAll("[data-del]").forEach((btn) => {
+    btn.addEventListener("click", function () {
+      const idx = parseInt(this.getAttribute("data-del"), 10);
+      const list = readProjects();
+      if (!list[idx]) return;
+      if (!confirm(`Projekt „${list[idx].title || "Unbenannt"}“ wirklich löschen?`)) return;
+      const removed = list.splice(idx, 1);
+      localStorage.setItem(PROJECTS_KEY, JSON.stringify(list));
+      renderSavedProjects();
+      if (removed[0]) showToast(`Projekt „${removed[0].title}“ gelöscht.`, "info");
+    });
+  });
+}
+
+saveBtn.addEventListener("click", function () {
+  const project = {
+    date: new Date().toISOString(),
+    title: title.value,
+    inventory: inventory.value,
+    category: category.value,
+    manufacturer: manufacturer.value,
+    boxType: boxType.value,
+    customWidth: customWidth.value,
+    customHeight: customHeight.value,
+    items: items.value,
+    qrText: qrText.value
+  };
+
+  const projects = readProjects();
+  const dupIdx = projects.findIndex(
+    (p) => p.inventory === project.inventory && p.title === project.title && p.boxType === project.boxType
+  );
+  if (dupIdx >= 0) projects.splice(dupIdx, 1);
+  projects.unshift(project);
+  try {
+    localStorage.setItem(PROJECTS_KEY, JSON.stringify(projects));
+  } catch (e) {
+    showToast("Speichern fehlgeschlagen: Browser-Speicher voll.", "error");
+    return;
+  }
+  renderSavedProjects();
+  showToast(`Projekt „${project.title}“ ${dupIdx >= 0 ? "aktualisiert" : "gespeichert"}!`, "success");
+});
+
+exportBtn.addEventListener("click", function () {
+  let settings = {};
+  try {
+    settings = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+  } catch (e) {
+    settings = {};
+  }
+  const backup = {
+    version: "3.4",
+    exportedAt: new Date().toISOString(),
+    settings: settings,
+    projects: readProjects()
+  };
+
+  const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
+  downloadBlob(blob, "WerkstattBackup.json");
+  showToast("JSON-Backup exportiert.", "success");
+});
+
+importBackupBtn.addEventListener("click", () => backupFileInput.click());
+
+backupFileInput.addEventListener("change", function (e) {
+  const file = e.target.files[0];
+  backupFileInput.value = ""; // gleiche Datei erneut wählbar
+  if (!file) return;
+  if (file.size > 25 * 1024 * 1024) {
+    showToast("Backup-Datei ist zu groß (max. 25 MB).", "error");
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = function (ev) {
+    try {
+      const data = JSON.parse(ev.target.result);
+      if (!data || typeof data !== "object" || (!data.settings && !Array.isArray(data.projects))) {
+        throw new Error("Kein Werkstatt-Backup");
+      }
+      if (data.settings && typeof data.settings === "object" && !Array.isArray(data.settings)) {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(data.settings));
+      }
+      if (Array.isArray(data.projects)) {
+        const clean = data.projects.filter((p) => p && typeof p === "object" && !Array.isArray(p));
+        localStorage.setItem(PROJECTS_KEY, JSON.stringify(clean));
+      }
+      loadSettings();
+      renderSavedProjects();
+      generateLabels();
+      showToast("Backup wiederhergestellt!", "success");
+    } catch (err) {
+      showToast("Ungültige Backup-Datei.", "error");
+    }
+  };
+  reader.readAsText(file, "UTF-8");
+});
+
+/* ==========================================
+   Bilder Upload
+========================================== */
+function downscaleImage(dataUrl, mime, maxPx, done) {
+  if (mime === "image/svg+xml") return done(dataUrl);
+  const img = new Image();
+  img.onload = function () {
+    const k = Math.min(1, maxPx / Math.max(img.width, img.height));
+    if (k === 1 && dataUrl.length < 300000) return done(dataUrl);
+    const c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(img.width * k));
+    c.height = Math.max(1, Math.round(img.height * k));
+    const ctx = c.getContext("2d");
+    if (mime !== "image/png") {
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, c.width, c.height);
+    }
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    done(mime === "image/png" ? c.toDataURL("image/png") : c.toDataURL("image/jpeg", 0.88));
+  };
+  img.onerror = function () {
+    done(dataUrl);
+  };
+  img.src = dataUrl;
+}
+
+photoUpload.addEventListener("change", function (e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function (event) {
+    downscaleImage(event.target.result, file.type, 900, function (result) {
+      uploadedImage = result;
+      saveSettings();
+      syncCsvImages();
+      refreshLabels();
+      showToast("Werkzeugbild geladen.", "success");
+    });
+  };
+  reader.readAsDataURL(file);
+});
+
+clearImageBtn.addEventListener("click", function () {
+  uploadedImage = "";
+  customBannerDataUrl = "";
+  photoUpload.value = "";
+  photoUrl.value = "";
+  bannerUrl.value = "";
+  manufacturers.custom.banner = "";
+  saveSettings();
+  syncCsvImages();
+  refreshLabels();
+  showToast("Bilder & Banner zurückgesetzt.", "info");
+});
+
+/* ==========================================
+   Event Listener für Skalierungsregler & Felder
+========================================== */
+/* Hilfsfunktionen: Neuzeichnen ohne den CSV-Modus zu verlassen */
+function debounce(fn, ms) {
+  let t;
+  return function () {
+    const args = arguments;
+    const ctx = this;
+    clearTimeout(t);
+    t = setTimeout(function () {
+      fn.apply(ctx, args);
+    }, ms);
+  };
+}
+
+function refreshLabels() {
+  if (isCsvMode) {
+    renderLabelsAndTable(labelDB);
+    saveSettings();
+  } else {
+    generateLabels();
+  }
+}
+
+function syncCsvImages() {
+  if (!isCsvMode) return;
+  const src = uploadedImage || photoUrl.value.trim();
+  importedLabels.forEach((it) => {
+    it.photoSrc = src;
+  });
+  labelDB = importedLabels.slice();
+}
+
+let csvHintShown = false;
+function csvFieldHint() {
+  if (!isCsvMode) return false;
+  if (!csvHintShown) {
+    csvHintShown = true;
+    showToast("CSV-Modus aktiv: Felder gelten erst nach „Zurück zum Einzel-Editor“ oder „Schilder neu erzeugen“.", "info");
+  }
+  return true;
+}
+
+const refreshLabelsSoon = debounce(refreshLabels, 120);
+
+bannerHeightRange.addEventListener("input", function () {
+  bannerHeightVal.textContent = this.value;
+  refreshLabelsSoon();
+});
+
+bannerPosYRange.addEventListener("input", function () {
+  bannerPosYVal.textContent = this.value;
+  refreshLabelsSoon();
+});
+
+imageWidthRange.addEventListener("input", function () {
+  imageWidthVal.textContent = this.value;
+  refreshLabelsSoon();
+});
+
+[bannerFitMode, imageFitMode, imageAlign].forEach((el) => {
+  el.addEventListener("change", refreshLabels);
+});
+
+boxType.addEventListener("change", function () {
+  const preset = formats[boxType.value];
+  if (preset && boxType.value !== "custom") {
+    customWidth.value = preset.widthMm;
+    customHeight.value = preset.heightMm;
+  }
+  if (isCsvMode) renderLabelsAndTable(labelDB);
+  else generateLabels();
+});
+
+document.querySelectorAll(".quick-size-btn").forEach((btn) => {
+  btn.addEventListener("click", function () {
+    const presetKey = this.getAttribute("data-preset");
+    if (formats[presetKey]) {
+      boxType.value = presetKey;
+      customWidth.value = formats[presetKey].widthMm;
+      customHeight.value = formats[presetKey].heightMm;
+      if (isCsvMode) renderLabelsAndTable(labelDB);
+      else generateLabels();
+    }
+  });
+});
+
+[customWidth, customHeight].forEach((inputEl) => {
+  inputEl.addEventListener("input", function () {
+    const w = parseInt(customWidth.value, 10);
+    const h = parseInt(customHeight.value, 10);
+    const matchingKey = Object.keys(formats).find(
+      (k) => k !== "custom" && formats[k].widthMm === w && formats[k].heightMm === h
+    );
+    boxType.value = matchingKey || "custom";
+    if (isCsvMode) renderLabelsAndTable(labelDB);
+    else generateLabels();
+  });
+});
+
+[togglePhoto, toggleItems, toggleQr, toggleCutMarks, toggleDims].forEach((chk) => {
+  chk.addEventListener("change", function () {
+    saveSettings();
+    if (isCsvMode) renderLabelsAndTable(labelDB);
+    else generateLabels();
+  });
+});
+
+const generateLabelsSoon = debounce(function () {
+  if (!isCsvMode) generateLabels();
+}, 150);
+
+[manufacturer, title, inventory, category, bannerUrl, photoUrl, items, qrText, count].forEach((el) => {
+  const handler = function () {
+    if (csvFieldHint()) return;
+    generateLabelsSoon();
+  };
+  el.addEventListener("input", handler);
+  el.addEventListener("change", handler);
+});
+
+generateBtn.addEventListener("click", () => {
+  generateLabels();
+  showToast("Schilder aktualisiert.", "success");
+});
+
+/* ==========================================
+   Druck-Seite passend zur Etikettengröße
+========================================== */
+function applyPrintPage(showWarnings) {
+  const dim = getActiveFormatDimensions();
+  const w = dim.widthMm;
+  const h = dim.heightMm;
+  const margin = 8;
+  const usable = { a4p: 210 - 2 * margin, a4l: 297 - 2 * margin, a3l: 420 - 2 * margin };
+
+  let mode = printMode.value;
+  if (mode === "auto") {
+    if (w <= usable.a4p) mode = "a4p";
+    else if (w <= usable.a4l) mode = "a4l";
+    else if (w <= usable.a3l) mode = "a3l";
+    else mode = "label";
+  } else if (showWarnings && mode !== "label") {
+    const limit = mode === "a4p" ? usable.a4p : usable.a4l;
+    if (w > limit) {
+      showToast(`Etikett (${w} mm) ist breiter als die druckbare Fläche (${limit} mm) und würde abgeschnitten. Wähle „A4 quer“ oder „Seitengröße = Etikettengröße“.`, "error");
+    }
+  }
+
+  let css = "";
+  if (mode === "label") {
+    css = `@page { size: ${w}mm ${h}mm; margin: 0; }`;
+    if (showWarnings && printMode.value === "auto") {
+      showToast(`Etikett (${w} mm) ist für A3 zu breit: Druckseite wird so groß wie das Etikett.`, "info");
+    }
+  } else if (mode === "a4p") {
+    css = `@page { size: A4 portrait; margin: ${margin}mm; }`;
+  } else if (mode === "a4l") {
+    css = `@page { size: A4 landscape; margin: ${margin}mm; }`;
+  } else {
+    css = `@page { size: A3 landscape; margin: ${margin}mm; }`;
+  }
+  pageStyle.textContent = css;
+  document.body.classList.toggle("print-label-size", mode === "label");
+}
+
+printBtn.addEventListener("click", () => {
+  applyPrintPage(true);
+  window.print();
+});
+window.addEventListener("beforeprint", () => applyPrintPage(false));
+printMode.addEventListener("change", () => {
+  saveSettings();
+  applyPrintPage(true);
+});
+searchInput.addEventListener("input", () => renderLabelsAndTable(labelDB));
+
+/* ==========================================
+   Init
+========================================== */
+window.addEventListener("load", function () {
+  loadSettings();
+  renderSavedProjects();
+  generateLabels();
+});
+
+/* ==========================================
+   App-Funktionen: Drucken-Button, Installation, Offline (Service Worker)
+========================================== */
+document.getElementById("headerPrintBtn").addEventListener("click", () => window.print());
+
+let deferredInstallPrompt = null;
+const installBtn = document.getElementById("installBtn");
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  installBtn.hidden = false;
+});
+installBtn.addEventListener("click", async () => {
+  if (!deferredInstallPrompt) return;
+  installBtn.hidden = true;
+  deferredInstallPrompt.prompt();
+  await deferredInstallPrompt.userChoice;
+  deferredInstallPrompt = null;
+});
+window.addEventListener("appinstalled", () => {
+  installBtn.hidden = true;
+  showToast("App installiert – läuft jetzt auch offline.", "success");
+});
+
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("sw.js").then((reg) => {
+      reg.addEventListener("updatefound", () => {
+        const sw = reg.installing;
+        if (!sw) return;
+        sw.addEventListener("statechange", () => {
+          if (sw.state === "installed" && navigator.serviceWorker.controller) {
+            showToast("Update verfügbar – App neu starten, um es zu laden.", "info");
+          }
+        });
+      });
+    }).catch((err) => console.warn("Service Worker nicht registriert:", err));
+  });
+}
