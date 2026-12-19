@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>WerkstattLabelGenerator v3.3</title>
+<title>WerkstattLabelGenerator v3.4</title>
 <style>
 :root {
   --bg: #111315;
@@ -723,7 +723,7 @@ button:active {
       <div class="logo">
         <span>⚙️ WerkstattLabel</span>
       </div>
-      <span class="version-pill">v3.3 PRO</span>
+      <span class="version-pill">v3.4 PRO</span>
     </div>
 
     <!-- 1. HERSTELLER & FORMAT -->
@@ -1095,7 +1095,7 @@ Gürtelhaken &amp; Koffer-Einlage</textarea>
 
 <script>
 /* ==========================================================================
-   WerkstattLabelGenerator v3.3 — JavaScript Engine mit Skalierungs-Reglern
+   WerkstattLabelGenerator v3.4 — JavaScript Engine mit Skalierungs-Reglern
    ========================================================================== */
 
 const STORAGE_KEY = "WerkstattLabelGenerator_v32_Settings_Pro";
@@ -1194,7 +1194,65 @@ function escapeHtml(str) {
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+// Nur Bildquellen mit erlaubtem Schema zulassen (http/https, Bild-Data-URLs, blob)
+function safeImageUrl(value) {
+  const v = String(value || "").trim();
+  if (!v) return "";
+  if (/^data:image\//i.test(v)) return v;
+  if (/^blob:/i.test(v)) return v;
+  try {
+    const u = new URL(v, window.location.href);
+    if (u.protocol === "https:" || u.protocol === "http:") return u.href;
+  } catch (e) {
+    /* ungültige URL */
+  }
+  return "";
+}
+
+function isDataImage(value) {
+  return typeof value === "string" && /^data:image\//i.test(value);
+}
+
+// Wert sicher in CSS url("...") einsetzen
+function cssUrl(value) {
+  return 'url("' + String(value).replace(/["\\\n\r]/g, (c) => encodeURIComponent(c)) + '")';
+}
+
+// Projektliste robust lesen: kaputter Speicher darf die App nicht lahmlegen
+function readProjects() {
+  try {
+    const list = JSON.parse(localStorage.getItem(PROJECTS_KEY) || "[]");
+    return Array.isArray(list) ? list.filter((p) => p && typeof p === "object" && !Array.isArray(p)) : [];
+  } catch (e) {
+    console.warn("Projektliste beschädigt, wird ignoriert:", e);
+    return [];
+  }
+}
+
+function setCategory(value) {
+  const v = String(value || "").trim();
+  if (!v) return;
+  if (![...category.options].some((o) => o.value === v)) {
+    const opt = document.createElement("option");
+    opt.value = v;
+    opt.textContent = v;
+    category.appendChild(opt);
+  }
+  category.value = v;
+}
+
+function downloadBlob(blob, filename) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
 /* ==========================================
@@ -1774,8 +1832,9 @@ function createQR(text) {
    LocalStorage
 ========================================== */
 function saveSettings() {
+  let settings = null;
   try {
-    const settings = {
+    settings = {
       manufacturer: manufacturer.value,
       boxType: boxType.value,
       customWidth: customWidth.value,
@@ -1811,6 +1870,7 @@ function saveSettings() {
   } catch (e) {
     // Speicher voll (große Bilder): ohne Bilder erneut versuchen und einmalig warnen
     try {
+      if (!settings) throw e;
       settings.uploadedImage = "";
       settings.customBannerDataUrl = "";
       localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
@@ -1829,6 +1889,7 @@ function loadSettings() {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return;
     const data = JSON.parse(raw);
+    if (!data || typeof data !== "object") return;
 
     if (data.manufacturer && manufacturers[data.manufacturer]) manufacturer.value = data.manufacturer;
     if (data.boxType === "metabo") data.boxType = "metabox"; // Altlast aus v3.2
@@ -1867,17 +1928,15 @@ function loadSettings() {
 
     if (typeof data.title === "string") title.value = data.title;
     if (typeof data.inventory === "string") inventory.value = data.inventory;
-    if (typeof data.category === "string") category.value = data.category;
+    if (typeof data.category === "string") setCategory(data.category);
     if (typeof data.bannerUrl === "string") bannerUrl.value = data.bannerUrl;
     if (typeof data.photoUrl === "string") photoUrl.value = data.photoUrl;
     if (typeof data.items === "string") items.value = data.items;
     if (typeof data.qrText === "string") qrText.value = data.qrText;
     if (data.count) count.value = data.count;
-    if (data.uploadedImage) uploadedImage = data.uploadedImage;
-    if (data.customBannerDataUrl) {
-      customBannerDataUrl = data.customBannerDataUrl;
-      manufacturers.custom.banner = customBannerDataUrl;
-    }
+    uploadedImage = isDataImage(data.uploadedImage) ? data.uploadedImage : "";
+    customBannerDataUrl = isDataImage(data.customBannerDataUrl) ? data.customBannerDataUrl : "";
+    manufacturers.custom.banner = customBannerDataUrl;
   } catch (e) {
     console.warn("Load settings error:", e);
   }
@@ -1924,10 +1983,13 @@ function buildLabelElement(itemData) {
   // 1. Banner mit Skalierung & Y-Fokus
   const banner = document.createElement("div");
   banner.className = "banner";
-  let activeBanner = itemData.bannerUrl || config.banner;
-  if (mKey === "custom" && customBannerDataUrl) activeBanner = customBannerDataUrl;
+  let activeBanner = safeImageUrl(itemData.bannerUrl) || config.banner;
+  if (mKey === "custom") {
+    if (!customBannerDataUrl) customBannerDataUrl = generateCustomBannerSvg();
+    activeBanner = customBannerDataUrl;
+  }
 
-  banner.style.backgroundImage = `url("${activeBanner}")`;
+  if (activeBanner) banner.style.backgroundImage = cssUrl(activeBanner);
   banner.style.height = `${bHeightPct}%`;
   banner.style.backgroundPosition = `center ${bPosYSafe}%`;
   if (bFit === "contain") {
@@ -1994,7 +2056,7 @@ function buildLabelElement(itemData) {
     img.className = "photo";
     img.alt = itemData.title || "Werkzeug";
     const fallbackSvg = createCategoryToolSvg(itemData.category, config.color);
-    img.src = itemData.photoSrc || fallbackSvg;
+    img.src = safeImageUrl(itemData.photoSrc) || fallbackSvg;
     img.onerror = function () {
       this.onerror = null;
       this.src = fallbackSvg;
@@ -2366,10 +2428,7 @@ sampleCsvBtn.addEventListener("click", function () {
 
   // BOM, damit Excel die Umlaute direkt richtig anzeigt
   const blob = new Blob(["\uFEFF" + sample], { type: "text/csv;charset=utf-8;" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = "Werkstatt_Muster_Import.csv";
-  a.click();
+  downloadBlob(blob, "Werkstatt_Muster_Import.csv");
   showToast("Muster-CSV heruntergeladen.", "info");
 });
 
@@ -2384,7 +2443,7 @@ exitCsvModeBtn.addEventListener("click", function () {
    Gespeicherte Projekte & Backup
 ========================================== */
 function renderSavedProjects() {
-  const projects = JSON.parse(localStorage.getItem(PROJECTS_KEY) || "[]");
+  const projects = readProjects();
   savedProjectsCount.textContent = projects.length;
   savedProjectsBody.innerHTML = "";
 
@@ -2411,13 +2470,13 @@ function renderSavedProjects() {
   savedProjectsBody.querySelectorAll("[data-load]").forEach((btn) => {
     btn.addEventListener("click", function () {
       const idx = parseInt(this.getAttribute("data-load"), 10);
-      const list = JSON.parse(localStorage.getItem(PROJECTS_KEY) || "[]");
+      const list = readProjects();
       const p = list[idx];
       if (!p) return;
 
       title.value = p.title || "";
       inventory.value = p.inventory || "";
-      category.value = p.category || "Elektro";
+      setCategory(p.category || "Elektro");
       if (p.manufacturer && manufacturers[p.manufacturer]) manufacturer.value = p.manufacturer;
       if (p.boxType === "metabo") p.boxType = "metabox";
       if (p.boxType && formats[p.boxType]) boxType.value = p.boxType;
@@ -2434,7 +2493,9 @@ function renderSavedProjects() {
   savedProjectsBody.querySelectorAll("[data-del]").forEach((btn) => {
     btn.addEventListener("click", function () {
       const idx = parseInt(this.getAttribute("data-del"), 10);
-      const list = JSON.parse(localStorage.getItem(PROJECTS_KEY) || "[]");
+      const list = readProjects();
+      if (!list[idx]) return;
+      if (!confirm(`Projekt „${list[idx].title || "Unbenannt"}“ wirklich löschen?`)) return;
       const removed = list.splice(idx, 1);
       localStorage.setItem(PROJECTS_KEY, JSON.stringify(list));
       renderSavedProjects();
@@ -2457,12 +2518,7 @@ saveBtn.addEventListener("click", function () {
     qrText: qrText.value
   };
 
-  let projects = [];
-  try {
-    projects = JSON.parse(localStorage.getItem(PROJECTS_KEY) || "[]");
-  } catch (e) {
-    projects = [];
-  }
+  const projects = readProjects();
   const dupIdx = projects.findIndex(
     (p) => p.inventory === project.inventory && p.title === project.title && p.boxType === project.boxType
   );
@@ -2479,18 +2535,21 @@ saveBtn.addEventListener("click", function () {
 });
 
 exportBtn.addEventListener("click", function () {
+  let settings = {};
+  try {
+    settings = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+  } catch (e) {
+    settings = {};
+  }
   const backup = {
-    version: "3.3",
+    version: "3.4",
     exportedAt: new Date().toISOString(),
-    settings: JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}"),
-    projects: JSON.parse(localStorage.getItem(PROJECTS_KEY) || "[]")
+    settings: settings,
+    projects: readProjects()
   };
 
   const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = "WerkstattBackup.json";
-  a.click();
+  downloadBlob(blob, "WerkstattBackup.json");
   showToast("JSON-Backup exportiert.", "success");
 });
 
@@ -2498,13 +2557,26 @@ importBackupBtn.addEventListener("click", () => backupFileInput.click());
 
 backupFileInput.addEventListener("change", function (e) {
   const file = e.target.files[0];
+  backupFileInput.value = ""; // gleiche Datei erneut wählbar
   if (!file) return;
+  if (file.size > 25 * 1024 * 1024) {
+    showToast("Backup-Datei ist zu groß (max. 25 MB).", "error");
+    return;
+  }
   const reader = new FileReader();
   reader.onload = function (ev) {
     try {
       const data = JSON.parse(ev.target.result);
-      if (data.settings) localStorage.setItem(STORAGE_KEY, JSON.stringify(data.settings));
-      if (Array.isArray(data.projects)) localStorage.setItem(PROJECTS_KEY, JSON.stringify(data.projects));
+      if (!data || typeof data !== "object" || (!data.settings && !Array.isArray(data.projects))) {
+        throw new Error("Kein Werkstatt-Backup");
+      }
+      if (data.settings && typeof data.settings === "object" && !Array.isArray(data.settings)) {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(data.settings));
+      }
+      if (Array.isArray(data.projects)) {
+        const clean = data.projects.filter((p) => p && typeof p === "object" && !Array.isArray(p));
+        localStorage.setItem(PROJECTS_KEY, JSON.stringify(clean));
+      }
       loadSettings();
       renderSavedProjects();
       generateLabels();
