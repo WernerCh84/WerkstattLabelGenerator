@@ -15,7 +15,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="WerkstattLabel">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>WerkstattLabelGenerator v3.5</title>
+<title>WerkstattLabelGenerator v3.6</title>
 <link rel="stylesheet" href="css/app.css">
 <style id="pageStyle"></style>
 </head>
@@ -30,7 +30,7 @@
       <div class="logo">
         <span>⚙️ WerkstattLabel</span>
       </div>
-      <span class="version-pill">v3.5 PRO</span>
+      <span class="version-pill">v3.6 PRO</span>
     </div>
 
     <!-- 1. HERSTELLER & FORMAT -->
@@ -40,24 +40,30 @@
         <span id="sidebarMmBadge" style="font-family:monospace;color:#fff;background:#262a30;padding:2px 7px;border-radius:4px;font-size:11px;">210 × 74 mm</span>
       </h3>
 
-      <label for="manufacturer">Hersteller-Vorlage (Offline-SVG Banner)</label>
+      <label for="manufacturer">Hersteller (nur als Text im Banner)</label>
       <select id="manufacturer">
         <option value="dewalt">DeWalt</option>
-        <option value="bosch">Bosch Professional</option>
+        <option value="bosch">Bosch</option>
         <option value="milwaukee">Milwaukee</option>
         <option value="makita">Makita</option>
         <option value="festool">Festool</option>
-        <option value="tanos">Tanos systainer®</option>
-        <option value="bott">Bott vario3</option>
+        <option value="tanos">Tanos</option>
+        <option value="bott">Bott</option>
         <option value="sortimo">Sortimo</option>
         <option value="metabo">Metabo</option>
         <option value="wera">Wera</option>
         <option value="knipex">Knipex</option>
         <option value="fischer">Fischer</option>
         <option value="bessey">Bessey</option>
-        <option value="stanley">Stanley FatMax</option>
+        <option value="stanley">Stanley</option>
         <option value="neutral">Neutral (Werkstatt)</option>
         <option value="custom" id="optCustomBrand" style="color:var(--accent);font-weight:bold;">✨ Eigenes Banner (Designer aktiv)</option>
+      </select>
+
+      <label for="bannerTheme">Banner-Stil</label>
+      <select id="bannerTheme">
+        <option value="holz" selected>Holz (Werkbank Eiche)</option>
+        <option value="anthrazit">Anthrazit mit Holzleiste</option>
       </select>
 
       <label for="boxType">Box-System &amp; Etikettengröße</label>
@@ -197,13 +203,13 @@ Gürtelhaken &amp; Koffer-Einlage</textarea>
           <div>
             <label for="customBannerPalette">Farbpalette</label>
             <select id="customBannerPalette">
-              <option value="yellow">DeWalt Gelb / Schwarz</option>
-              <option value="blue">Bosch Blau</option>
-              <option value="red">Milwaukee Rot</option>
-              <option value="green">Festool Grün</option>
-              <option value="teal">Makita Türkis</option>
-              <option value="cyan">Tanos Blau</option>
-              <option value="mint">Wera Mint</option>
+              <option value="yellow">Signalgelb / Schwarz</option>
+              <option value="blue">Kobaltblau / Rot</option>
+              <option value="red">Feuerrot / Schwarz</option>
+              <option value="green">Grasgrün / Marine</option>
+              <option value="teal">Petrol / Rot</option>
+              <option value="cyan">Himmelblau</option>
+              <option value="mint">Mint auf Dunkel</option>
               <option value="carbon">Carbon / Gold</option>
               <option value="orange">Signal-Orange</option>
               <option value="steel">Edelstahl / Dunkel</option>

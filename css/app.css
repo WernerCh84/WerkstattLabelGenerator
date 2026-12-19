@@ -497,23 +497,10 @@ button:active {
 }
 
 /* --------------------------------------
-   HERSTELLERFARBEN (RAHMEN)
+   BANNER-STILE (RAHMEN)
 -------------------------------------- */
-.template-dewalt    { border-color: #febd17; }
-.template-bosch     { border-color: #005691; }
-.template-milwaukee { border-color: #db011c; }
-.template-makita    { border-color: #008290; }
-.template-festool   { border-color: #2ab514; }
-.template-tanos     { border-color: #009fe3; }
-.template-bott      { border-color: #005596; }
-.template-sortimo   { border-color: #004990; }
-.template-metabo    { border-color: #1f4e3d; }
-.template-wera      { border-color: #009a93; }
-.template-knipex    { border-color: #e30613; }
-.template-fischer   { border-color: #e3000f; }
-.template-bessey    { border-color: #c8102e; }
-.template-stanley   { border-color: #fedb00; }
-.template-neutral   { border-color: #334155; }
+.theme-holz         { border-color: #7a4a1f; }
+.theme-anthrazit    { border-color: #2b2f36; }
 .template-custom    { border-color: #ffc107; }
 
 /* --------------------------------------
