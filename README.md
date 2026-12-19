@@ -1,1 +1,53 @@
 # WerkstattLabelGenerator
+
+Offline-Etikettengenerator für Werkzeugkoffer (Systainer, L-BOXX, PACKOUT, Makpac, TSTAK …),
+Sichtlagerkästen und Regale – mit echten, offline erzeugten QR-Codes, CSV-Stapelimport,
+Projekt-Speicher und JSON-Backup.
+
+Die App ist eine **Progressive Web App (PWA)**: Sie lässt sich wie eine normale App
+installieren, startet in einem eigenen Fenster und läuft danach komplett **offline**.
+Alle Daten bleiben lokal auf dem Gerät (Browser-Speicher), es wird nichts hochgeladen.
+
+## Veröffentlichen (einmalig)
+
+1. Diesen Stand in den Branch `main` übernehmen.
+2. Auf GitHub: **Settings → Pages → Build and deployment → Source: „GitHub Actions“** wählen.
+3. Der Workflow `.github/workflows/pages.yml` veröffentlicht die App bei jedem Push auf `main`
+   unter `https://<benutzername>.github.io/<repository>/`.
+
+> Hinweis: GitHub Pages ist bei privaten Repositories nur mit einem kostenpflichtigen
+> GitHub-Plan verfügbar. Alternativ funktioniert jeder HTTPS-Webspace (Ordnerinhalt hochladen).
+
+## Installieren
+
+| Gerät | So geht's |
+|---|---|
+| **Windows / macOS / Linux** (Chrome, Edge) | Seite öffnen → Button **„📲 App installieren“** oben rechts, oder Installieren-Symbol in der Adressleiste |
+| **Android** (Chrome) | Seite öffnen → Menü ⋮ → **„App installieren“** |
+| **iPhone / iPad** (Safari) | Seite öffnen → Teilen-Symbol → **„Zum Home-Bildschirm“** |
+
+Firefox am Desktop unterstützt die Installation von Web-Apps nicht – dort läuft die Seite normal im Browser.
+
+## Lokal testen
+
+```bash
+python3 -m http.server 8000
+```
+
+Dann `http://localhost:8000` öffnen. (Direktes Öffnen der `index.html` per Doppelklick
+funktioniert auch, dann aber ohne Installation und Offline-Cache.)
+
+## Updates
+
+Nach Änderungen an App-Dateien in `sw.js` die `CACHE_VERSION` erhöhen. Installierte Apps
+laden das Update beim nächsten Start (Hinweis „Update verfügbar“).
+
+## Aufbau
+
+| Datei | Inhalt |
+|---|---|
+| `index.html` | Oberfläche |
+| `css/app.css` | Gestaltung inkl. Druck-Layout |
+| `js/app.js` | Programmlogik, QR-Encoder, CSV-Import, Speicher |
+| `manifest.webmanifest`, `icons/` | App-Name, Symbole, Installationsdaten |
+| `sw.js` | Service Worker (Offline-Betrieb) |
