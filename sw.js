@@ -1,6 +1,6 @@
 /* Service Worker: macht die App offline-fähig.
    Bei jeder Änderung an App-Dateien CACHE_VERSION erhöhen, damit Nutzer das Update erhalten. */
-const CACHE_VERSION = "werkstattlabel-v3.4.0";
+const CACHE_VERSION = "werkstattlabel-v3.4.1";
 const APP_SHELL = [
   "./",
   "./index.html",

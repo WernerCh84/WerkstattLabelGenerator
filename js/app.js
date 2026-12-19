@@ -271,60 +271,136 @@ const manufacturers = {
 ========================================== */
 function createCategoryToolSvg(cat, accentColor = "#0f172a") {
   const c = (cat || "").toLowerCase();
+  const A = /^#[0-9a-f]{3,8}$/i.test(accentColor) ? accentColor : "#0f172a";
+  const DARK = "#1e293b";
+  const STEEL = "#94a3b8";
+  const STEEL_D = "#64748b";
+  const SHADE = 'fill="#000" fill-opacity=".16"';
+  const SHINE = 'fill="#fff" fill-opacity=".35"';
   let iconBody = "";
 
   if (c.includes("akku")) {
+    // Werkzeug-Akku mit Schiene, Ladestandsanzeige und Blitz auf hellem Schild
     iconBody = `
-      <rect x="42" y="52" width="116" height="68" rx="10" fill="${accentColor}"/>
-      <rect x="58" y="34" width="32" height="18" rx="4" fill="#334155"/>
-      <rect x="110" y="34" width="32" height="18" rx="4" fill="#334155"/>
-      <polygon points="103,64 84,92 100,92 95,112 118,82 102,82" fill="#ffc107"/>
+      <rect x="62" y="24" width="76" height="26" rx="6" fill="#334155"/>
+      <rect x="72" y="31" width="56" height="6" rx="3" fill="${DARK}"/>
+      <rect x="34" y="44" width="132" height="78" rx="13" fill="${A}"/>
+      <path d="M34 57 a13 13 0 0 1 13 -13 h106 a13 13 0 0 1 13 13 v4 h-132 z" ${SHADE}/>
+      <rect x="34" y="112" width="132" height="10" rx="5" ${SHADE}/>
+      <rect x="48" y="68" width="68" height="40" rx="7" fill="#ffffff"/>
+      <polygon points="87,72 70,93 81,93 77,105 96,83 85,83 90,72" fill="${DARK}"/>
+      <rect x="126" y="66" width="28" height="44" rx="6" fill="${DARK}"/>
+      <rect x="131" y="71" width="18" height="6" rx="2" fill="#22c55e"/>
+      <rect x="131" y="80" width="18" height="6" rx="2" fill="#22c55e"/>
+      <rect x="131" y="89" width="18" height="6" rx="2" fill="#22c55e"/>
+      <rect x="131" y="98" width="18" height="6" rx="2" fill="#475569"/>
     `;
   } else if (c.includes("holz")) {
+    // Holzbrett mit Maserung und Jahresringen, darauf eine Handsäge
     iconBody = `
-      <circle cx="100" cy="80" r="46" fill="none" stroke="${accentColor}" stroke-width="10" stroke-dasharray="14 6"/>
-      <circle cx="100" cy="80" r="14" fill="${accentColor}"/>
+      <polygon points="26,84 46,68 176,68 156,84" fill="#e9c48f"/>
+      <rect x="26" y="84" width="130" height="36" fill="#d4a373"/>
+      <polygon points="156,84 176,68 176,104 156,120" fill="#b07a46"/>
+      <ellipse cx="166" cy="94" rx="6" ry="12" fill="none" stroke="#8a5a2b" stroke-width="2"/>
+      <ellipse cx="166" cy="94" rx="2.5" ry="5" fill="#8a5a2b"/>
+      <path d="M32 94 q30 -6 60 0 t58 -2" fill="none" stroke="#b07a46" stroke-width="2.5"/>
+      <path d="M32 106 q24 6 52 0 t66 2" fill="none" stroke="#b07a46" stroke-width="2.5"/>
+      <path d="M60 113 q14 -4 28 0" fill="none" stroke="#b07a46" stroke-width="2"/>
+      <g transform="translate(40 18) rotate(14)">
+        <path d="M0 4 L100 0 L100 28 L100 33.0 L95 28.2 L90 33.4 L85 28.6 L80 33.8 L75 29.0 L70 34.2 L65 29.4 L60 34.6 L55 29.8 L50 35.0 L45 30.2 L40 35.4 L35 30.6 L30 35.8 L25 31.0 L20 36.2 L15 31.4 L10 36.6 L5 31.8 L0 37.0 Z" fill="#cbd5e1" stroke="${STEEL_D}" stroke-width="1.5" stroke-linejoin="round"/>
+        <path d="M0 4 L100 0 L100 8 L0 12 Z" ${SHINE}/>
+        <path d="M96 -8 h22 q14 0 14 14 v26 q0 12 -12 12 h-24 z M106 6 h12 q4 0 4 4 v14 q0 4 -4 4 h-12 z" fill="${A}" fill-rule="evenodd" stroke="${DARK}" stroke-width="2.5" stroke-linejoin="round"/>
+        <circle cx="100" cy="6" r="2.5" fill="${DARK}"/>
+        <circle cx="100" cy="24" r="2.5" fill="${DARK}"/>
+      </g>
     `;
   } else if (c.includes("metall")) {
+    // Ring-Maulschlüssel mit Sechskantmutter
     iconBody = `
-      <path d="M55,115 L115,55 M102,42 L138,42 L138,78 Z" stroke="${accentColor}" stroke-width="12" stroke-linecap="round"/>
-      <circle cx="62" cy="108" r="14" fill="#334155"/>
+      <g transform="rotate(-28 100 70)">
+        <rect x="46" y="63" width="102" height="14" rx="7" fill="${STEEL}"/>
+        <rect x="52" y="65" width="90" height="4" rx="2" ${SHINE}/>
+        <circle cx="40" cy="70" r="22" fill="${STEEL}"/>
+        <path d="M14 62 h22 l6 8 l-6 8 h-22 z" fill="#f8fafc"/>
+        <circle cx="158" cy="70" r="19" fill="${STEEL}"/>
+        <polygon points="158,59 167.5,64.5 167.5,75.5 158,81 148.5,75.5 148.5,64.5" fill="#f8fafc"/>
+        <rect x="80" y="66" width="34" height="8" rx="2" fill="${STEEL_D}" opacity=".45"/>
+      </g>
+      <polygon points="146,88 166,88 176,105 166,122 146,122 136,105" fill="${A}" stroke="${DARK}" stroke-width="2.5" stroke-linejoin="round"/>
+      <circle cx="156" cy="105" r="8" fill="#f8fafc" stroke="${DARK}" stroke-width="2.5"/>
     `;
   } else if (c.includes("mess")) {
+    // Maßband mit herausgezogenem Band und Skala
     iconBody = `
-      <rect x="30" y="58" width="140" height="44" rx="6" fill="${accentColor}"/>
-      <line x1="50" y1="58" x2="50" y2="78" stroke="#fff" stroke-width="4"/>
-      <line x1="75" y1="58" x2="75" y2="86" stroke="#fff" stroke-width="4"/>
-      <line x1="100" y1="58" x2="100" y2="78" stroke="#fff" stroke-width="4"/>
-      <line x1="125" y1="58" x2="125" y2="86" stroke="#fff" stroke-width="4"/>
-      <line x1="150" y1="58" x2="150" y2="78" stroke="#fff" stroke-width="4"/>
+      <rect x="80" y="24" width="20" height="10" rx="3" fill="${DARK}"/>
+      <rect x="26" y="30" width="86" height="86" rx="20" fill="${A}" stroke="${DARK}" stroke-width="3"/>
+      <rect x="26" y="96" width="86" height="20" rx="10" ${SHADE}/>
+      <circle cx="69" cy="73" r="25" fill="${DARK}"/>
+      <circle cx="69" cy="73" r="15" fill="#475569"/>
+      <circle cx="69" cy="73" r="5" fill="${STEEL}"/>
+      <rect x="106" y="94" width="66" height="16" fill="#fef3c7" stroke="${DARK}" stroke-width="2"/>
+      <line x1="112" y1="97" x2="112" y2="105" stroke="#1e293b" stroke-width="1.6"/><line x1="118" y1="97" x2="118" y2="101" stroke="#1e293b" stroke-width="1.6"/><line x1="124" y1="97" x2="124" y2="105" stroke="#1e293b" stroke-width="1.6"/><line x1="130" y1="97" x2="130" y2="101" stroke="#1e293b" stroke-width="1.6"/><line x1="136" y1="97" x2="136" y2="105" stroke="#1e293b" stroke-width="1.6"/><line x1="142" y1="97" x2="142" y2="101" stroke="#1e293b" stroke-width="1.6"/><line x1="148" y1="97" x2="148" y2="105" stroke="#1e293b" stroke-width="1.6"/><line x1="154" y1="97" x2="154" y2="101" stroke="#1e293b" stroke-width="1.6"/><line x1="160" y1="97" x2="160" y2="105" stroke="#1e293b" stroke-width="1.6"/><line x1="166" y1="97" x2="166" y2="101" stroke="#1e293b" stroke-width="1.6"/>
+      <rect x="170" y="88" width="6" height="26" rx="1.5" fill="${DARK}"/>
     `;
   } else if (c.includes("befestigung")) {
+    // Schraube mit Kreuzschlitz und Spreizdübel
     iconBody = `
-      <rect x="86" y="32" width="28" height="14" rx="3" fill="${accentColor}"/>
-      <polygon points="92,46 108,46 104,126 96,126" fill="#334155"/>
-      <line x1="90" y1="62" x2="110" y2="68" stroke="#fff" stroke-width="4"/>
-      <line x1="90" y1="80" x2="110" y2="86" stroke="#fff" stroke-width="4"/>
-      <line x1="92" y1="98" x2="108" y2="104" stroke="#fff" stroke-width="4"/>
+      <path d="M66 36 L84 36 L84 40 L89 46 L84 52 L89 58 L84 64 L89 70 L84 76 L89 82 L84 88 L89 94 L84 100 L84 104 L75 124 L66 104 L61 100 L66 94 L61 88 L66 82 L61 76 L66 70 L61 64 L66 58 L61 52 L66 46 L61 40 Z" fill="#cbd5e1" stroke="${STEEL_D}" stroke-width="1.5" stroke-linejoin="round"/>
+      <line x1="66" y1="48" x2="84" y2="42" stroke="#64748b" stroke-width="2"/><line x1="66" y1="60" x2="84" y2="54" stroke="#64748b" stroke-width="2"/><line x1="66" y1="72" x2="84" y2="66" stroke="#64748b" stroke-width="2"/><line x1="66" y1="84" x2="84" y2="78" stroke="#64748b" stroke-width="2"/><line x1="66" y1="96" x2="84" y2="90" stroke="#64748b" stroke-width="2"/>
+      <path d="M52 36 q0 -14 23 -14 q23 0 23 14 z" fill="${STEEL}" stroke="${STEEL_D}" stroke-width="1.5"/>
+      <path d="M67 29 h16 M75 24 v10" stroke="${DARK}" stroke-width="3" stroke-linecap="round"/>
+      <rect x="112" y="30" width="36" height="9" rx="2" fill="${A}" stroke="${DARK}" stroke-width="2"/>
+      <path d="M116 39 h28 v70 l-14 14 l-14 -14 z" fill="${A}" stroke="${DARK}" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M116 46 l14 6 l14 -6" fill="none" stroke="#000" stroke-opacity=".22" stroke-width="2.5"/><path d="M116 58 l14 6 l14 -6" fill="none" stroke="#000" stroke-opacity=".22" stroke-width="2.5"/><path d="M116 70 l14 6 l14 -6" fill="none" stroke="#000" stroke-opacity=".22" stroke-width="2.5"/><path d="M116 82 l14 6 l14 -6" fill="none" stroke="#000" stroke-opacity=".22" stroke-width="2.5"/><path d="M116 94 l14 6 l14 -6" fill="none" stroke="#000" stroke-opacity=".22" stroke-width="2.5"/><path d="M116 106 l14 6 l14 -6" fill="none" stroke="#000" stroke-opacity=".22" stroke-width="2.5"/>
+      <path d="M130 66 v52" stroke="${DARK}" stroke-width="2.5" stroke-linecap="round"/>
     `;
   } else if (c.includes("sanit")) {
+    // Wasserhahn mit Griff und Wassertropfen
     iconBody = `
-      <path d="M55,95 L95,55 A22,22 0 1,1 125,85 L85,125 Z" fill="${accentColor}"/>
+      <rect x="24" y="38" width="16" height="48" rx="3" fill="#475569"/>
+      <rect x="40" y="52" width="54" height="18" fill="${STEEL}"/>
+      <rect x="40" y="54" width="54" height="5" ${SHINE}/>
+      <rect x="88" y="42" width="40" height="38" rx="8" fill="${STEEL_D}"/>
+      <path d="M124 61 H144 Q156 61 156 73 V88" fill="none" stroke="${STEEL}" stroke-width="18"/>
+      <rect x="145" y="86" width="22" height="7" rx="2" fill="${STEEL_D}"/>
+      <rect x="103" y="28" width="10" height="16" fill="${DARK}"/>
+      <rect x="82" y="18" width="52" height="12" rx="6" fill="${A}" stroke="${DARK}" stroke-width="2"/>
+      <path d="M156 100 C156 100 146 112 146 118 a10 10 0 0 0 20 0 C166 112 156 100 156 100 Z" fill="#38bdf8"/>
+      <ellipse cx="152" cy="118" rx="2.5" ry="4" fill="#fff" fill-opacity=".7"/>
+    `;
+  } else if (c.includes("elektro")) {
+    // Akku-Bohrschrauber
+    iconBody = `
+      <rect x="152" y="46" width="34" height="8" rx="2" fill="${STEEL}"/>
+      <path d="M158 46 l4 8 M166 46 l4 8 M174 46 l4 8" stroke="${STEEL_D}" stroke-width="2"/>
+      <path d="M130 34 h14 l10 8 v16 l-10 8 h-14 z" fill="#334155"/>
+      <path d="M136 36 v28 M142 37 v26" stroke="${DARK}" stroke-width="2"/>
+      <path d="M44 34 q0 -12 12 -12 h64 q12 0 12 12 v32 q0 12 -12 12 h-64 q-12 0 -12 -12 z" fill="${A}" stroke="${DARK}" stroke-width="2.5"/>
+      <path d="M56 22 h64 q12 0 12 12 v4 h-88 v-4 q0 -12 12 -12 z" ${SHINE}/>
+      <path d="M58 44 v20 M66 44 v20 M74 44 v20" stroke="${DARK}" stroke-width="3.5" stroke-linecap="round" opacity=".6"/>
+      <path d="M74 78 h36 l-9 34 h-36 z" fill="${DARK}"/>
+      <path d="M79 84 h24 l-6 22 h-24 z" fill="#475569"/>
+      <rect x="108" y="78" width="9" height="13" rx="3" fill="${DARK}"/>
+      <rect x="50" y="110" width="68" height="18" rx="4" fill="${A}" stroke="${DARK}" stroke-width="2.5"/>
+      <rect x="50" y="110" width="68" height="6" ${SHADE}/>
     `;
   } else {
+    // Werkzeugkoffer (alle übrigen Kategorien)
     iconBody = `
-      <rect x="44" y="42" width="88" height="40" rx="8" fill="${accentColor}"/>
-      <rect x="132" y="52" width="22" height="20" rx="3" fill="#475569"/>
-      <line x1="154" y1="62" x2="174" y2="62" stroke="#0f172a" stroke-width="6" stroke-linecap="round"/>
-      <polygon points="68,82 96,82 86,122 58,122" fill="#334155"/>
-      <rect x="50" y="118" width="44" height="16" rx="4" fill="${accentColor}"/>
+      <path d="M78 56 V40 q0 -10 10 -10 h24 q10 0 10 10 v16" fill="none" stroke="${DARK}" stroke-width="8"/>
+      <rect x="30" y="52" width="140" height="70" rx="9" fill="${A}" stroke="${DARK}" stroke-width="3"/>
+      <rect x="30" y="52" width="140" height="20" rx="9" ${SHADE}/>
+      <rect x="31.5" y="72" width="137" height="3" fill="${DARK}" opacity=".5"/>
+      <rect x="52" y="64" width="16" height="18" rx="3" fill="${DARK}"/>
+      <rect x="132" y="64" width="16" height="18" rx="3" fill="${DARK}"/>
+      <rect x="84" y="90" width="32" height="12" rx="3" fill="#ffffff" fill-opacity=".85"/>
     `;
   }
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 155" width="200" height="155">
     <rect width="200" height="155" rx="12" fill="#f8fafc"/>
     ${iconBody}
-    <text x="100" y="146" text-anchor="middle" fill="#475569" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="14">${escapeHtml(cat || "WERKZEUG").toUpperCase()}</text>
+    <text x="100" y="146" text-anchor="middle" fill="#475569" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="14">${escapeHtml(String(cat || "WERKZEUG").toUpperCase())}</text>
   </svg>`;
   return "data:image/svg+xml;utf8," + encodeURIComponent(svg);
 }
