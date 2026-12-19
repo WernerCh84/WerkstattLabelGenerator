@@ -56,3 +56,10 @@ Die GitHub Actions im Workflow sind auf feste Commit-SHAs festgelegt. Dependabot
 | `js/app.js` | Programmlogik, QR-Encoder, CSV-Import, Speicher |
 | `manifest.webmanifest`, `icons/` | App-Name, Symbole, Installationsdaten |
 | `sw.js` | Service Worker (Offline-Betrieb) |
+
+## Banner und Marken
+
+Die Banner sind eigene, markenneutrale Designs im Werkstatt-Stil (Holz oder Anthrazit mit
+Holzleiste). Herstellernamen erscheinen nur als schlichter Text, ohne Logos, Markenfarben
+oder Slogans. Alle genannten Marken gehören ihren jeweiligen Inhabern; die App steht in
+keiner Verbindung zu ihnen.
