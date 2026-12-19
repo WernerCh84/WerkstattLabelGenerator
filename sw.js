@@ -1,6 +1,6 @@
 /* Service Worker: macht die App offline-fähig.
    Bei jeder Änderung an App-Dateien CACHE_VERSION erhöhen, damit Nutzer das Update erhalten. */
-const CACHE_VERSION = "werkstattlabel-v3.4.1";
+const CACHE_VERSION = "werkstattlabel-v3.5.0";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -30,7 +30,7 @@ self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
-  // Nur eigene Dateien cachen; fremde Bilder (Bild-URLs) gehen direkt ans Netz
+  // Nur eigene Dateien cachen; fremde Anfragen gar nicht anfassen
   if (url.origin !== self.location.origin) return;
 
   if (req.mode === "navigate") {
