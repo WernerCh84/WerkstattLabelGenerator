@@ -1,6 +1,7 @@
 /* Service Worker: macht die App offline-fähig.
-   Bei jeder Änderung an App-Dateien CACHE_VERSION erhöhen, damit Nutzer das Update erhalten. */
-const CACHE_VERSION = "werkstattlabel-v3.4.1";
+   CACHE_VERSION wird beim Veröffentlichen automatisch gesetzt (Workflow pages.yml):
+   aus einem Hash über alle App-Dateien. Den Platzhalter unten nicht von Hand ändern. */
+const CACHE_VERSION = "werkstattlabel-dev";
 const APP_SHELL = [
   "./",
   "./index.html",

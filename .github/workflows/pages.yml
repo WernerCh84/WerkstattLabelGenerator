@@ -21,14 +21,23 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Nur App-Dateien bereitstellen
         run: |
           mkdir _site
           cp -r index.html manifest.webmanifest sw.js css js icons _site/
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - name: Cache-Version aus Inhalts-Hash setzen
+        run: |
+          # Hash über alle App-Dateien: ändert sich nur, wenn sich die App wirklich ändert
+          HASH=$(cd _site && find . -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -c1-12)
+          grep -q 'const CACHE_VERSION = "werkstattlabel-dev";' _site/sw.js \
+            || { echo "::error::Platzhalter für CACHE_VERSION in sw.js nicht gefunden"; exit 1; }
+          sed -i "s/const CACHE_VERSION = \"werkstattlabel-dev\";/const CACHE_VERSION = \"werkstattlabel-${HASH}\";/" _site/sw.js
+          grep -q "werkstattlabel-${HASH}" _site/sw.js
+          echo "CACHE_VERSION: werkstattlabel-${HASH}" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
         with:
           path: _site
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5

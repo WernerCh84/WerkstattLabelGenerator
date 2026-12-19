@@ -1,0 +1,7 @@
+version: 2
+updates:
+  # Schlägt neue, fest eingetragene Commit-SHAs für die GitHub Actions vor
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"

@@ -1,5 +1,5 @@
 /* ==========================================================================
-   WerkstattLabelGenerator v3.4 — JavaScript Engine mit Skalierungs-Reglern
+   WerkstattLabelGenerator v3.5 — JavaScript Engine mit Skalierungs-Reglern
    ========================================================================== */
 
 // Schutz gegen Einbetten in fremde Seiten (Clickjacking). GitHub Pages kann keinen
@@ -46,6 +46,7 @@ let isCsvMode = false;
 
 // DOM Referenzen
 const manufacturer = document.getElementById("manufacturer");
+const bannerTheme = document.getElementById("bannerTheme");
 const optCustomBrand = document.getElementById("optCustomBrand");
 const boxType = document.getElementById("boxType");
 const customWidth = document.getElementById("customWidth");
@@ -267,37 +268,133 @@ applyCustomBannerBtn.addEventListener("click", function() {
 });
 
 /* ==========================================
-   Hersteller Banner SVG
+   Werkstatt-Banner (eigene, markenneutrale Designs)
+   Herstellernamen erscheinen nur als schlichter Text,
+   ohne Logos, Markenfarben oder Slogans.
 ========================================== */
-function createBrandBannerSvg(bg, fg, brandText, subText, accentStripe) {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 220" width="1200" height="220">
-    <rect width="1200" height="220" fill="${bg}"/>
-    <polygon points="920,0 1200,0 1200,220 830,220" fill="${accentStripe}" opacity="0.22"/>
-    <rect x="0" y="198" width="1200" height="22" fill="${accentStripe}"/>
-    <text x="48" y="128" fill="${fg}" font-family="Arial Black, Impact, Segoe UI, sans-serif" font-weight="900" font-size="92" letter-spacing="3">${brandText}</text>
-    <text x="1155" y="122" fill="${fg}" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="34" letter-spacing="4" text-anchor="end" opacity="0.9">${subText}</text>
-  </svg>`;
+const bannerThemes = {
+  holz:      { name: "Holz (Werkbank Eiche)",      color: "#7a4a1f", css: "theme-holz" },
+  anthrazit: { name: "Anthrazit mit Holzleiste",  color: "#2b2f36", css: "theme-anthrazit" }
+};
+
+function bannerSeed(text) {
+  let h = 0;
+  for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) % 97;
+  return h + 1;
+}
+
+function svgDataUrl(svg) {
   return "data:image/svg+xml;utf8," + encodeURIComponent(svg);
 }
 
+// Entwurf A: Eichenholz mit eingebrannter Schrift, Sägeblatt und Stahllineal
+function createWoodBannerSvg(titleText, subText) {
+  const seed = bannerSeed(titleText);
+  // Text sitzt im mittleren Streifen, damit er auch bei flachen Etiketten (Cover-Zuschnitt) sichtbar bleibt
+  const sub = fitBannerText(subText, 24, 6, 0.66, 340, 0.6);
+  const main = fitBannerText(titleText, 80, 4, 0.72, Math.max(360, 990 - 56 - sub.width - 40), 0.5);
+  const teeth = Array.from({ length: 16 }, (_, i) => {
+    const a = (i * 22.5 * Math.PI) / 180;
+    return `<path d="M${(40 * Math.cos(a)).toFixed(1)} ${(40 * Math.sin(a)).toFixed(1)} L${(50 * Math.cos(a + 0.2)).toFixed(1)} ${(50 * Math.sin(a + 0.2)).toFixed(1)}"/>`;
+  }).join("");
+  const ticks = Array.from({ length: 120 }, (_, i) => {
+    const h = i % 10 === 0 ? 16 : (i % 5 === 0 ? 11 : 6);
+    return `<rect x="${10 + i * 10}" y="192" width="1.6" height="${h}" fill="#374151"/>`;
+  }).join("");
+  return svgDataUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 220" width="1200" height="220">
+  <defs>
+    <filter id="g" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.0035 0.09" numOctaves="3" seed="${seed}"/>
+      <feColorMatrix type="matrix" values="0 0 0 0 0.42  0 0 0 0 0.25  0 0 0 0 0.11  0 0 0 1.6 -0.55"/>
+      <feComposite in2="SourceGraphic" operator="in"/>
+    </filter>
+    <linearGradient id="w" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d9a86a"/><stop offset="0.5" stop-color="#c8904f"/><stop offset="1" stop-color="#b57b3f"/></linearGradient>
+    <radialGradient id="v" cx="0.5" cy="0.5" r="0.75"><stop offset="0.55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#2a1607" stop-opacity="0.45"/></radialGradient>
+    <linearGradient id="st" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e5e7eb"/><stop offset="1" stop-color="#9ca3af"/></linearGradient>
+  </defs>
+  <rect width="1200" height="190" fill="url(#w)"/>
+  <rect width="1200" height="190" fill="#000" filter="url(#g)"/>
+  <ellipse cx="700" cy="62" rx="26" ry="9" fill="#6b3f1a" opacity="0.35"/>
+  <rect width="1200" height="190" fill="url(#v)"/>
+  <rect width="1200" height="3" fill="#f0c98f" opacity="0.6"/>
+  <text x="56" y="124" fill="#3b1f0b" opacity="0.92" font-family="Georgia, Times New Roman, serif" font-weight="700" font-size="${main.size}" letter-spacing="4"${main.attrs}>${escapeHtml(titleText)}</text>
+  <text x="990" y="120" fill="#3b1f0b" opacity="0.78" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="${sub.size}" letter-spacing="6" text-anchor="end"${sub.attrs}>${escapeHtml(subText)}</text>
+  <g transform="translate(1090,100)" fill="none" stroke="#3b1f0b" stroke-width="5" stroke-linecap="round" opacity="0.8">
+    <circle r="40"/><circle r="7" fill="#3b1f0b"/>${teeth}
+  </g>
+  <rect y="190" width="1200" height="30" fill="url(#st)"/>
+  <rect y="190" width="1200" height="2" fill="#6b7280"/>
+  ${ticks}
+</svg>`);
+}
+
+// Entwurf B: Anthrazit, Holzleiste links, Bernstein-Akzent und Maßband-Skala
+function createGraphiteBannerSvg(titleText, subText) {
+  const seed = bannerSeed(titleText);
+  const sub = fitBannerText(subText, 22, 6, 0.66, 340, 0.6);
+  const main = fitBannerText(titleText, 78, 3, 0.68, Math.max(360, 1160 - 222 - sub.width - 110), 0.5);
+  const ticks = Array.from({ length: 52 }, (_, i) => {
+    const h = i % 10 === 0 ? 22 : (i % 5 === 0 ? 14 : 8);
+    return `<rect x="${720 + i * 9}" y="${208 - h}" width="2" height="${h}" fill="#f0a830" opacity="0.55"/>`;
+  }).join("");
+  return svgDataUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 220" width="1200" height="220">
+  <defs>
+    <filter id="g" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.09 0.004" numOctaves="3" seed="${seed}"/>
+      <feColorMatrix type="matrix" values="0 0 0 0 0.35  0 0 0 0 0.2  0 0 0 0 0.08  0 0 0 1.7 -0.6"/>
+      <feComposite in2="SourceGraphic" operator="in"/>
+    </filter>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2b2f36"/><stop offset="1" stop-color="#1b1e23"/></linearGradient>
+    <linearGradient id="w" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#b9824a"/><stop offset="0.5" stop-color="#d4a46a"/><stop offset="1" stop-color="#a86f38"/></linearGradient>
+    <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="11" cy="11" r="2.2" fill="#fff" opacity="0.05"/></pattern>
+  </defs>
+  <rect width="1200" height="220" fill="url(#bg)"/>
+  <rect x="700" width="500" height="220" fill="url(#dots)"/>
+  <rect width="170" height="220" fill="url(#w)"/>
+  <rect width="170" height="220" fill="#000" filter="url(#g)"/>
+  <rect x="170" width="5" height="220" fill="#000" opacity="0.35"/>
+  <g fill="#3a3f46" stroke="#1b1e23" stroke-width="2"><circle cx="85" cy="75" r="9"/><circle cx="85" cy="145" r="9"/></g>
+  <g stroke="#1b1e23" stroke-width="2.5"><path d="M79 69 L91 81"/><path d="M79 139 L91 151"/></g>
+  <text x="222" y="120" fill="#f8fafc" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="${main.size}" letter-spacing="3"${main.attrs}>${escapeHtml(titleText)}</text>
+  <rect x="${Math.round(1160 - sub.width - 80)}" y="104" width="56" height="5" rx="2" fill="#f0a830"/>
+  <text x="1160" y="116" fill="#f0a830" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="${sub.size}" letter-spacing="6" text-anchor="end"${sub.attrs}>${escapeHtml(subText)}</text>
+  ${ticks}
+  <rect y="216" width="1200" height="4" fill="#f0a830"/>
+</svg>`);
+}
+
+const BRAND_SUB = "WERKZEUG & ZUBEHÖR";
 const manufacturers = {
-  dewalt:    { name: "DeWalt", color: "#febd17", css: "template-dewalt", banner: createBrandBannerSvg("#febd17", "#111111", "DEWALT", "GUARANTEED TOUGH", "#111111") },
-  bosch:     { name: "Bosch Professional", color: "#005691", css: "template-bosch", banner: createBrandBannerSvg("#005691", "#ffffff", "BOSCH", "PROFESSIONAL", "#e30613") },
-  milwaukee: { name: "Milwaukee", color: "#db011c", css: "template-milwaukee", banner: createBrandBannerSvg("#db011c", "#ffffff", "MILWAUKEE", "HEAVY DUTY", "#111111") },
-  makita:    { name: "Makita", color: "#008290", css: "template-makita", banner: createBrandBannerSvg("#008290", "#ffffff", "MAKITA", "LXT / XGT SYSTEM", "#e30613") },
-  festool:   { name: "Festool", color: "#2ab514", css: "template-festool", banner: createBrandBannerSvg("#001e3d", "#2ab514", "FESTOOL", "SYSTAINER³ SYSTEM", "#2ab514") },
-  tanos:     { name: "Tanos", color: "#009fe3", css: "template-tanos", banner: createBrandBannerSvg("#2b2e34", "#009fe3", "TANOS", "SYSTAINER® SYSTEMS", "#009fe3") },
-  bott:      { name: "Bott", color: "#005596", css: "template-bott", banner: createBrandBannerSvg("#005596", "#ffffff", "bott", "VARIO3 WORKSPACE", "#e30613") },
-  sortimo:   { name: "Sortimo", color: "#004990", css: "template-sortimo", banner: createBrandBannerSvg("#004990", "#ffffff", "SORTIMO", "L-BOXX / T-BOXX", "#ffd200") },
-  metabo:    { name: "Metabo", color: "#1f4e3d", css: "template-metabo", banner: createBrandBannerSvg("#1f4e3d", "#ffffff", "METABO", "CAS CORDLESS SYSTEM", "#e30613") },
-  wera:      { name: "Wera", color: "#009a93", css: "template-wera", banner: createBrandBannerSvg("#0b1f1e", "#00d6b9", "WERA", "BE A TOOL REBEL", "#00d6b9") },
-  knipex:    { name: "Knipex", color: "#e30613", css: "template-knipex", banner: createBrandBannerSvg("#e30613", "#ffffff", "KNIPEX", "DIE ZANGENMARKE", "#111111") },
-  fischer:   { name: "Fischer", color: "#e3000f", css: "template-fischer", banner: createBrandBannerSvg("#e3000f", "#ffffff", "fischer", "BEFESTIGUNGSSYSTEME", "#111111") },
-  bessey:    { name: "Bessey", color: "#c8102e", css: "template-bessey", banner: createBrandBannerSvg("#c8102e", "#ffffff", "BESSEY", "SPANNTECHNIK", "#111111") },
-  stanley:   { name: "Stanley", color: "#fedb00", css: "template-stanley", banner: createBrandBannerSvg("#fedb00", "#111111", "STANLEY", "FATMAX PRO-STACK", "#111111") },
-  neutral:   { name: "Neutral", color: "#334155", css: "template-neutral", banner: createBrandBannerSvg("#334155", "#ffffff", "WERKSTATT", "INVENTAR & LAGER", "#ffc107") },
+  dewalt:    { name: "DeWalt" },
+  bosch:     { name: "Bosch" },
+  milwaukee: { name: "Milwaukee" },
+  makita:    { name: "Makita" },
+  festool:   { name: "Festool" },
+  tanos:     { name: "Tanos" },
+  bott:      { name: "Bott" },
+  sortimo:   { name: "Sortimo" },
+  metabo:    { name: "Metabo" },
+  wera:      { name: "Wera" },
+  knipex:    { name: "Knipex" },
+  fischer:   { name: "Fischer" },
+  bessey:    { name: "Bessey" },
+  stanley:   { name: "Stanley" },
+  neutral:   { name: "Neutral", bannerTitle: "WERKSTATT", bannerSub: "INVENTAR & LAGER" },
   custom:    { name: "Eigenes Banner", color: "#ffc107", css: "template-custom", banner: "" }
 };
+
+const bannerCache = {};
+function getThemeBanner(mKey, themeKey) {
+  const m = manufacturers[mKey] || manufacturers.neutral;
+  const theme = bannerThemes[themeKey] ? themeKey : "holz";
+  const id = `${theme}|${mKey}`;
+  if (!bannerCache[id]) {
+    const t = m.bannerTitle || m.name;
+    const sub = m.bannerSub || BRAND_SUB;
+    bannerCache[id] = theme === "anthrazit" ? createGraphiteBannerSvg(t, sub) : createWoodBannerSvg(t, sub);
+  }
+  return bannerCache[id];
+}
 
 /* ==========================================
    Offline SVG Werkzeug-Icons
@@ -849,6 +946,7 @@ function saveSettings() {
   try {
     settings = {
       manufacturer: manufacturer.value,
+      bannerTheme: bannerTheme.value,
       boxType: boxType.value,
       customWidth: customWidth.value,
       customHeight: customHeight.value,
@@ -905,6 +1003,7 @@ function loadSettings() {
     if (!data || typeof data !== "object") return;
 
     if (data.manufacturer && manufacturers[data.manufacturer]) manufacturer.value = data.manufacturer;
+    if (data.bannerTheme && bannerThemes[data.bannerTheme]) bannerTheme.value = data.bannerTheme;
     if (data.boxType === "metabo") data.boxType = "metabox"; // Altlast aus v3.2
     if (data.boxType && formats[data.boxType]) {
       boxType.value = data.boxType;
@@ -961,7 +1060,15 @@ function loadSettings() {
 function buildLabelElement(itemData) {
   const dim = getActiveFormatDimensions();
   const mKey = (itemData.manufacturer || "neutral").toLowerCase().trim();
-  const config = manufacturers[mKey] || manufacturers.neutral;
+  const themeKey = bannerThemes[bannerTheme.value] ? bannerTheme.value : "holz";
+  const theme = bannerThemes[themeKey] || bannerThemes.holz;
+  const isCustom = mKey === "custom";
+  const config = isCustom ? manufacturers.custom : {
+    name: (manufacturers[mKey] || manufacturers.neutral).name,
+    color: theme.color,
+    css: theme.css,
+    banner: getThemeBanner(manufacturers[mKey] ? mKey : "neutral", themeKey)
+  };
 
   let sizeClass = "size-wide";
   const ratio = dim.widthMm / dim.heightMm;
@@ -997,7 +1104,7 @@ function buildLabelElement(itemData) {
   const banner = document.createElement("div");
   banner.className = "banner";
   let activeBanner = safeImageUrl(itemData.bannerUrl) || config.banner;
-  if (mKey === "custom") {
+  if (isCustom) {
     if (!customBannerDataUrl) customBannerDataUrl = generateCustomBannerSvg();
     activeBanner = customBannerDataUrl;
   }
@@ -1337,7 +1444,8 @@ function findManufacturerKey(value) {
   const v = String(value || "").toLowerCase().trim();
   if (!v) return "";
   if (manufacturers[v]) return v;
-  return Object.keys(manufacturers).find((k) => String(manufacturers[k].name || "").toLowerCase() === v) || "";
+  return Object.keys(manufacturers).find((k) => String(manufacturers[k].name || "").toLowerCase() === v)
+  || Object.keys(manufacturers).find((k) => k !== "custom" && v.startsWith(String(manufacturers[k].name).toLowerCase() + " ")) || "";
 }
 
 function importCSV(text) {
@@ -1502,6 +1610,7 @@ function renderSavedProjects() {
       inventory.value = p.inventory || "";
       setCategory(p.category || "Elektro");
       if (p.manufacturer && manufacturers[p.manufacturer]) manufacturer.value = p.manufacturer;
+      if (p.bannerTheme && bannerThemes[p.bannerTheme]) bannerTheme.value = p.bannerTheme;
       if (p.boxType === "metabo") p.boxType = "metabox";
       if (p.boxType && formats[p.boxType]) boxType.value = p.boxType;
       if (p.customWidth) customWidth.value = p.customWidth;
@@ -1535,6 +1644,7 @@ saveBtn.addEventListener("click", function () {
     inventory: inventory.value,
     category: category.value,
     manufacturer: manufacturer.value,
+    bannerTheme: bannerTheme.value,
     boxType: boxType.value,
     customWidth: customWidth.value,
     customHeight: customHeight.value,
@@ -1770,7 +1880,7 @@ imageWidthRange.addEventListener("input", function () {
   refreshLabelsSoon();
 });
 
-[bannerFitMode, imageFitMode, imageAlign].forEach((el) => {
+[bannerTheme, bannerFitMode, imageFitMode, imageAlign].forEach((el) => {
   el.addEventListener("change", refreshLabels);
 });
 
