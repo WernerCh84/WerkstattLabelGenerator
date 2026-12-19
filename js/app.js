@@ -457,7 +457,7 @@ applyCustomBannerBtn.addEventListener("click", function() {
 ========================================== */
 const bannerThemes = {
   holz:      { name: "Holz (Werkbank Eiche)",      color: "#7a4a1f", css: "theme-holz" },
-  anthrazit: { name: "Anthrazit mit Holzleiste",  color: "#2b2f36", css: "theme-anthrazit" }
+  anthrazit: { name: "Anthrazit",                 color: "#2b2f36", css: "theme-anthrazit" }
 };
 
 function bannerSeed(text) {
@@ -511,34 +511,25 @@ function createWoodBannerSvg(titleText, subText) {
 </svg>`);
 }
 
-// Entwurf B: Anthrazit, Holzleiste links, Bernstein-Akzent und Maßband-Skala
+// Entwurf B: komplett Anthrazit mit Bernstein-Akzent und Maßband-Skala
 function createGraphiteBannerSvg(titleText, subText) {
-  const seed = bannerSeed(titleText);
   const sub = fitBannerText(subText, 22, 6, 0.66, 340, 0.6);
-  const main = fitBannerText(titleText, 78, 3, 0.68, Math.max(360, 1160 - 222 - sub.width - 110), 0.5);
+  const main = fitBannerText(titleText, 78, 3, 0.68, Math.max(360, 1160 - 76 - sub.width - 110), 0.5);
   const ticks = Array.from({ length: 52 }, (_, i) => {
     const h = i % 10 === 0 ? 22 : (i % 5 === 0 ? 14 : 8);
     return `<rect x="${720 + i * 9}" y="${208 - h}" width="2" height="${h}" fill="#f0a830" opacity="0.55"/>`;
   }).join("");
   return svgDataUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 220" width="1200" height="220">
   <defs>
-    <filter id="g" x="0" y="0" width="100%" height="100%">
-      <feTurbulence type="fractalNoise" baseFrequency="0.09 0.004" numOctaves="3" seed="${seed}"/>
-      <feColorMatrix type="matrix" values="0 0 0 0 0.35  0 0 0 0 0.2  0 0 0 0 0.08  0 0 0 1.7 -0.6"/>
-      <feComposite in2="SourceGraphic" operator="in"/>
-    </filter>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2b2f36"/><stop offset="1" stop-color="#1b1e23"/></linearGradient>
-    <linearGradient id="w" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#b9824a"/><stop offset="0.5" stop-color="#d4a46a"/><stop offset="1" stop-color="#a86f38"/></linearGradient>
+    <linearGradient id="sh" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.06"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
     <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="11" cy="11" r="2.2" fill="#fff" opacity="0.05"/></pattern>
   </defs>
   <rect width="1200" height="220" fill="url(#bg)"/>
   <rect x="700" width="500" height="220" fill="url(#dots)"/>
-  <rect width="170" height="220" fill="url(#w)"/>
-  <rect width="170" height="220" fill="#000" filter="url(#g)"/>
-  <rect x="170" width="5" height="220" fill="#000" opacity="0.35"/>
-  <g fill="#3a3f46" stroke="#1b1e23" stroke-width="2"><circle cx="85" cy="75" r="9"/><circle cx="85" cy="145" r="9"/></g>
-  <g stroke="#1b1e23" stroke-width="2.5"><path d="M79 69 L91 81"/><path d="M79 139 L91 151"/></g>
-  <text x="222" y="120" fill="#f8fafc" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="${main.size}" letter-spacing="3"${main.attrs}>${escapeHtml(titleText)}</text>
+  <rect width="1200" height="110" fill="url(#sh)"/>
+  <rect x="0" y="0" width="14" height="220" fill="#f0a830"/>
+  <text x="76" y="120" fill="#f8fafc" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="${main.size}" letter-spacing="3"${main.attrs}>${escapeHtml(titleText)}</text>
   <rect x="${Math.round(1160 - sub.width - 80)}" y="104" width="56" height="5" rx="2" fill="#f0a830"/>
   <text x="1160" y="116" fill="#f0a830" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="${sub.size}" letter-spacing="6" text-anchor="end"${sub.attrs}>${escapeHtml(subText)}</text>
   ${ticks}
@@ -2242,8 +2233,17 @@ document.getElementById("headerPrintBtn").addEventListener("click", () => window
 
 let deferredInstallPrompt = null;
 const installBtn = document.getElementById("installBtn");
+// Läuft die Seite schon als installierte App, wird der Button nie gezeigt
+function isInstalledApp() {
+  return window.matchMedia("(display-mode: standalone)").matches ||
+    window.matchMedia("(display-mode: window-controls-overlay)").matches ||
+    window.matchMedia("(display-mode: minimal-ui)").matches ||
+    window.navigator.standalone === true;
+}
+installBtn.hidden = true;
 window.addEventListener("beforeinstallprompt", (e) => {
   e.preventDefault();
+  if (isInstalledApp()) return;
   deferredInstallPrompt = e;
   installBtn.hidden = false;
 });

@@ -12,6 +12,11 @@
   --success: #10b981;
 }
 
+/* hidden-Attribut muss Vorrang vor display-Regeln (z. B. button) haben */
+[hidden] {
+  display: none !important;
+}
+
 * {
   margin: 0;
   padding: 0;
