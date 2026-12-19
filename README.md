@@ -8,6 +8,15 @@ Die App ist eine **Progressive Web App (PWA)**: Sie lässt sich wie eine normale
 installieren, startet in einem eigenen Fenster und läuft danach komplett **offline**.
 Alle Daten bleiben lokal auf dem Gerät (Browser-Speicher), es wird nichts hochgeladen.
 
+## Datenspeicher
+
+- Einstellungen und Projekte liegen im `localStorage`, das hochgeladene Werkzeugbild als
+  Binärdatei in **IndexedDB** (kein 5-MB-Limit, rund ein Drittel kleiner als eine Data-URL).
+- Bilder aus Version 3.5 und älter werden beim ersten Start automatisch übernommen.
+- Das JSON-Backup enthält das Bild weiterhin, ältere Backups lassen sich einspielen.
+- Bilder werden nur hochgeladen, externe Bild-Adressen lädt die App nicht
+  (Content-Security-Policy `img-src 'self' data: blob:`).
+
 ## Veröffentlichen (einmalig)
 
 1. Diesen Stand in den Branch `main` übernehmen.
