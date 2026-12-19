@@ -1,5 +1,5 @@
 /* ==========================================================================
-   WerkstattLabelGenerator v3.5 — JavaScript Engine mit Skalierungs-Reglern
+   WerkstattLabelGenerator v3.6 — JavaScript Engine mit Skalierungs-Reglern
    ========================================================================== */
 
 // Schutz gegen Einbetten in fremde Seiten (Clickjacking). GitHub Pages kann keinen
@@ -23,7 +23,7 @@ if (window.top !== window.self) {
 // Obergrenzen für Dateien, damit große Dateien den Browser nicht lahmlegen
 const MAX_CSV_BYTES = 5 * 1024 * 1024;
 const MAX_CSV_ROWS = 1000;
-const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
+const MAX_IMAGE_BYTES = 30 * 1024 * 1024;
 const MAX_SVG_BYTES = 500 * 1024;
 const MAX_BACKUP_BYTES = 25 * 1024 * 1024;
 
@@ -40,6 +40,7 @@ const PROJECTS_KEY = "PROJECTS_DB_V32_Pro";
 
 let uploadedImage = "";
 let customBannerDataUrl = "";
+let legacyImagePending = ""; // Data-URL aus v3.5 und früher, bis die Übernahme nach IndexedDB geklappt hat
 let labelDB = [];
 let importedLabels = [];
 let isCsvMode = false;
@@ -88,8 +89,6 @@ const qrText = document.getElementById("qrText");
 const count = document.getElementById("count");
 
 const photoUpload = document.getElementById("photoUpload");
-const photoUrl = document.getElementById("photoUrl");
-const bannerUrl = document.getElementById("bannerUrl");
 const clearImageBtn = document.getElementById("clearImageBtn");
 
 const csvImport = document.getElementById("csvImport");
@@ -136,18 +135,13 @@ function escapeHtml(str) {
     .replace(/'/g, "&#39;");
 }
 
-// Nur Bildquellen mit erlaubtem Schema zulassen (http/https, Bild-Data-URLs, blob)
+// Nur lokale Bildquellen zulassen: Bild-Data-URLs (eingebaute Banner, Symbole) und blob: (Uploads).
+// Externe Adressen (http/https) werden bewusst nicht mehr geladen, passend zur CSP (img-src 'self' data: blob:).
 function safeImageUrl(value) {
   const v = String(value || "").trim();
   if (!v) return "";
   if (/^data:image\//i.test(v)) return v;
   if (/^blob:/i.test(v)) return v;
-  try {
-    const u = new URL(v, window.location.href);
-    if (u.protocol === "https:" || u.protocol === "http:") return u.href;
-  } catch (e) {
-    /* ungültige URL */
-  }
   return "";
 }
 
@@ -168,6 +162,175 @@ function readProjects() {
   } catch (e) {
     console.warn("Projektliste beschädigt, wird ignoriert:", e);
     return [];
+  }
+}
+
+/* ==========================================
+   Bildspeicher (IndexedDB)
+   Hochgeladene Bilder liegen als Blob in IndexedDB statt als Data-URL in
+   localStorage: spart ca. ein Drittel Platz und umgeht das 5-MB-Limit.
+========================================== */
+const IMAGE_DB_NAME = "WerkstattLabelGenerator_Images";
+const IMAGE_STORE = "images";
+const IMG_KEY_PHOTO = "uploadedImage";
+
+let imageDbPromise = null;
+function openImageDb() {
+  if (imageDbPromise) return imageDbPromise;
+  imageDbPromise = new Promise((resolve, reject) => {
+    if (!("indexedDB" in window)) return reject(new Error("IndexedDB nicht verfügbar"));
+    let req;
+    try {
+      req = indexedDB.open(IMAGE_DB_NAME, 1);
+    } catch (e) {
+      return reject(e);
+    }
+    req.onupgradeneeded = () => {
+      if (!req.result.objectStoreNames.contains(IMAGE_STORE)) req.result.createObjectStore(IMAGE_STORE);
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error || new Error("IndexedDB-Fehler"));
+    req.onblocked = () => reject(new Error("IndexedDB blockiert"));
+  });
+  // Fehlschlag nicht cachen: beim nächsten Versuch neu öffnen
+  imageDbPromise.catch(() => {
+    imageDbPromise = null;
+  });
+  return imageDbPromise;
+}
+
+function imageDbRequest(mode, fn) {
+  return openImageDb().then(
+    (db) =>
+      new Promise((resolve, reject) => {
+        const tx = db.transaction(IMAGE_STORE, mode);
+        const req = fn(tx.objectStore(IMAGE_STORE));
+        let result;
+        req.onsuccess = () => {
+          result = req.result;
+        };
+        tx.oncomplete = () => resolve(result);
+        tx.onerror = () => reject(tx.error || req.error);
+        tx.onabort = () => reject(tx.error || new Error("Transaktion abgebrochen"));
+      })
+  );
+}
+
+const imageDb = {
+  get: (key) => imageDbRequest("readonly", (st) => st.get(key)),
+  put: (key, blob) => imageDbRequest("readwrite", (st) => st.put(blob, key)),
+  del: (key) => imageDbRequest("readwrite", (st) => st.delete(key))
+};
+
+// Data-URL ohne fetch() in Blob umwandeln (connect-src erlaubt kein data:)
+function dataUrlToBlob(dataUrl) {
+  const m = /^data:(image\/[a-z0-9.+-]+)((?:;[^,]*)?),(.*)$/is.exec(String(dataUrl || ""));
+  if (!m) return null;
+  const mime = m[1].toLowerCase();
+  const isBase64 = /;base64/i.test(m[2]);
+  try {
+    if (isBase64) {
+      const bin = atob(m[3]);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return new Blob([bytes], { type: mime });
+    }
+    return new Blob([decodeURIComponent(m[3])], { type: mime });
+  } catch (e) {
+    return null;
+  }
+}
+
+function blobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(blob);
+  });
+}
+
+function isImageBlob(value) {
+  return value instanceof Blob && /^image\//i.test(value.type) && value.size > 0;
+}
+
+let uploadedImageBlob = null;
+let imageVersion = 0; // verhindert, dass ein langsamer Ladevorgang ein neueres Bild überschreibt
+
+// Aktuelles Werkzeugbild im Speicher setzen (Blob oder null); liefert blob:-URL für <img>
+function setUploadedImageBlob(blob) {
+  imageVersion++;
+  if (uploadedImage && uploadedImage.startsWith("blob:")) URL.revokeObjectURL(uploadedImage);
+  uploadedImageBlob = isImageBlob(blob) ? blob : null;
+  uploadedImage = uploadedImageBlob ? URL.createObjectURL(uploadedImageBlob) : "";
+}
+
+let imageDbWarned = false;
+function warnImageDb(err) {
+  console.warn("Bildspeicher:", err);
+  if (imageDbWarned) return;
+  imageDbWarned = true;
+  showToast("Bild kann in diesem Browser nicht dauerhaft gespeichert werden (z. B. privates Fenster). Es bleibt bis zum Neuladen erhalten.", "error");
+}
+
+// Bild dauerhaft speichern bzw. löschen
+function persistUploadedImage() {
+  const op = uploadedImageBlob ? imageDb.put(IMG_KEY_PHOTO, uploadedImageBlob) : imageDb.del(IMG_KEY_PHOTO);
+  return op.then(() => true, (err) => {
+    warnImageDb(err);
+    return false;
+  });
+}
+
+// Beim Start: Bild aus IndexedDB laden, alte Data-URL aus localStorage einmalig übernehmen
+function loadStoredImages(legacyDataUrl) {
+  const startVersion = imageVersion;
+  const legacyBlob = legacyDataUrl ? dataUrlToBlob(legacyDataUrl) : null;
+
+  if (legacyBlob) {
+    // Migration: erst in IndexedDB schreiben, dann (nur bei Erfolg) aus localStorage entfernen
+    setUploadedImageBlob(legacyBlob);
+    return imageDb.put(IMG_KEY_PHOTO, legacyBlob).then(
+      () => {
+        legacyImagePending = "";
+        stripLegacyImagesFromStorage();
+        return true;
+      },
+      (err) => {
+        warnImageDb(err);
+        return true;
+      }
+    );
+  }
+
+  return imageDb.get(IMG_KEY_PHOTO).then(
+    (blob) => {
+      if (imageVersion !== startVersion || !isImageBlob(blob)) return false;
+      setUploadedImageBlob(blob);
+      return true;
+    },
+    (err) => {
+      console.warn("Bildspeicher nicht lesbar:", err);
+      return false;
+    }
+  );
+}
+
+// Alte Bildfelder (v3.5 und früher) aus den gespeicherten Einstellungen entfernen
+function stripLegacyImagesFromStorage() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return;
+    const data = JSON.parse(raw);
+    if (!data || typeof data !== "object") return;
+    if (!["uploadedImage", "customBannerDataUrl", "bannerUrl", "photoUrl"].some((k) => k in data)) return;
+    delete data.uploadedImage;
+    delete data.customBannerDataUrl;
+    delete data.bannerUrl;
+    delete data.photoUrl;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  } catch (e) {
+    console.warn("Alte Bilddaten konnten nicht entfernt werden:", e);
   }
 }
 
@@ -220,12 +383,31 @@ function fitBannerText(text, fontSize, spacing, charFactor, maxWidth, minScale) 
   return { size: size, attrs: ` textLength="${Math.round(width)}" lengthAdjust="spacingAndGlyphs"`, width: width };
 }
 
-function generateCustomBannerSvg() {
-  const tText = (customBannerText.value || "MEINE WERKSTATT").trim();
-  const sText = (customBannerSub.value || "PROFI INVENTAR").trim();
-  const pKey = customBannerPalette.value || "yellow";
-  const sStyle = customBannerStyle.value || "industrial";
-  const pal = palettes[pKey] || palettes.yellow;
+// Aktuelle Eingaben des Banner-Designers (klein, wird statt des fertigen SVG gespeichert)
+function currentBannerSpec() {
+  return {
+    text: customBannerText.value,
+    sub: customBannerSub.value,
+    palette: customBannerPalette.value,
+    style: customBannerStyle.value
+  };
+}
+
+function cleanBannerSpec(spec) {
+  if (!spec || typeof spec !== "object") return null;
+  const str = (v) => (typeof v === "string" ? v.slice(0, 200) : "");
+  return { text: str(spec.text), sub: str(spec.sub), palette: str(spec.palette), style: str(spec.style) };
+}
+
+let customBannerSpec = null;
+
+function generateCustomBannerSvg(spec) {
+  const sp = spec || currentBannerSpec();
+  const tText = (sp.text || "MEINE WERKSTATT").trim();
+  const sText = (sp.sub || "PROFI INVENTAR").trim();
+  const pKey = palettes[sp.palette] ? sp.palette : "yellow";
+  const sStyle = sp.style || "industrial";
+  const pal = palettes[pKey];
 
   let fontFamily = "Arial Black, Impact, sans-serif";
   let letterSpacing = 3;
@@ -260,7 +442,8 @@ function generateCustomBannerSvg() {
 }
 
 applyCustomBannerBtn.addEventListener("click", function() {
-  customBannerDataUrl = generateCustomBannerSvg();
+  customBannerSpec = currentBannerSpec();
+  customBannerDataUrl = generateCustomBannerSvg(customBannerSpec);
   manufacturer.value = "custom";
   saveSettings();
   refreshLabels();
@@ -969,28 +1152,20 @@ function saveSettings() {
       title: title.value,
       inventory: inventory.value,
       category: category.value,
-      bannerUrl: bannerUrl.value,
-      photoUrl: photoUrl.value,
       items: items.value,
       qrText: qrText.value,
       count: count.value,
-      uploadedImage: uploadedImage,
-      customBannerDataUrl: customBannerDataUrl
+      // Bilder liegen in IndexedDB; das eigene Banner wird aus diesen Angaben neu erzeugt
+      customBannerSpec: customBannerSpec
     };
+    // Altes Bild (v3.5 und früher) behalten, bis es sicher in IndexedDB liegt
+    if (legacyImagePending) settings.uploadedImage = legacyImagePending;
     localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
   } catch (e) {
-    // Speicher voll (große Bilder): ohne Bilder erneut versuchen und einmalig warnen
-    try {
-      if (!settings) throw e;
-      settings.uploadedImage = "";
-      settings.customBannerDataUrl = "";
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
-      if (!window.__storageWarned) {
-        window.__storageWarned = true;
-        showToast("Browser-Speicher voll: Bilder werden nicht dauerhaft gespeichert.", "error");
-      }
-    } catch (e2) {
-      console.warn("LocalStorage error:", e2);
+    console.warn("LocalStorage error:", e);
+    if (!window.__storageWarned) {
+      window.__storageWarned = true;
+      showToast("Einstellungen konnten nicht gespeichert werden: Browser-Speicher voll oder gesperrt.", "error");
     }
   }
 }
@@ -1041,13 +1216,14 @@ function loadSettings() {
     if (typeof data.title === "string") title.value = data.title;
     if (typeof data.inventory === "string") inventory.value = data.inventory;
     if (typeof data.category === "string") setCategory(data.category);
-    if (typeof data.bannerUrl === "string") bannerUrl.value = data.bannerUrl;
-    if (typeof data.photoUrl === "string") photoUrl.value = data.photoUrl;
+    // bannerUrl/photoUrl aus älteren Versionen werden ignoriert: externe Bilder sind gesperrt
     if (typeof data.items === "string") items.value = data.items;
     if (typeof data.qrText === "string") qrText.value = data.qrText;
     if (data.count) count.value = data.count;
-    uploadedImage = isDataImage(data.uploadedImage) ? data.uploadedImage : "";
-    customBannerDataUrl = isDataImage(data.customBannerDataUrl) ? data.customBannerDataUrl : "";
+    // Bild aus v3.5 und früher (Data-URL in localStorage) wird von loadStoredImages() nach IndexedDB übernommen
+    legacyImagePending = isDataImage(data.uploadedImage) ? data.uploadedImage : "";
+    customBannerSpec = cleanBannerSpec(data.customBannerSpec);
+    customBannerDataUrl = customBannerSpec ? generateCustomBannerSvg(customBannerSpec) : "";
     manufacturers.custom.banner = customBannerDataUrl;
   } catch (e) {
     console.warn("Load settings error:", e);
@@ -1103,7 +1279,7 @@ function buildLabelElement(itemData) {
   // 1. Banner mit Skalierung & Y-Fokus
   const banner = document.createElement("div");
   banner.className = "banner";
-  let activeBanner = safeImageUrl(itemData.bannerUrl) || config.banner;
+  let activeBanner = config.banner;
   if (isCustom) {
     if (!customBannerDataUrl) customBannerDataUrl = generateCustomBannerSvg();
     activeBanner = customBannerDataUrl;
@@ -1357,8 +1533,7 @@ function generateLabels() {
       category: category.value,
       items: items.value,
       manufacturer: manufacturer.value,
-      bannerUrl: bannerUrl.value.trim(),
-      photoSrc: uploadedImage || photoUrl.value.trim(),
+      photoSrc: uploadedImage,
       qrText: amount > 1 ? currentInv : (qrText.value || currentInv)
     });
   }
@@ -1496,8 +1671,7 @@ function importCSV(text) {
       category: get(cols, "cat") || category.value,
       items: get(cols, "items").replace(/\|/g, "\n"),
       manufacturer: mKey || manufacturer.value,
-      bannerUrl: bannerUrl.value.trim(),
-      photoSrc: uploadedImage || photoUrl.value.trim(),
+      photoSrc: uploadedImage,
       qrText: get(cols, "qr") || itemInv
     });
   }
@@ -1668,15 +1842,28 @@ saveBtn.addEventListener("click", function () {
   showToast(`Projekt „${project.title}“ ${dupIdx >= 0 ? "aktualisiert" : "gespeichert"}!`, "success");
 });
 
-exportBtn.addEventListener("click", function () {
+exportBtn.addEventListener("click", async function () {
+  saveSettings();
   let settings = {};
   try {
     settings = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
   } catch (e) {
     settings = {};
   }
+  if (!settings || typeof settings !== "object") settings = {};
+  // Bild aus IndexedDB als Data-URL einbetten, damit das Backup eine einzige Datei bleibt
+  delete settings.uploadedImage;
+  if (uploadedImageBlob) {
+    try {
+      settings.uploadedImage = await blobToDataUrl(uploadedImageBlob);
+    } catch (e) {
+      showToast("Bild konnte nicht ins Backup übernommen werden.", "error");
+    }
+  } else if (legacyImagePending) {
+    settings.uploadedImage = legacyImagePending;
+  }
   const backup = {
-    version: "3.4",
+    version: "3.6",
     exportedAt: new Date().toISOString(),
     settings: settings,
     projects: readProjects()
@@ -1698,7 +1885,7 @@ backupFileInput.addEventListener("change", function (e) {
     return;
   }
   const reader = new FileReader();
-  reader.onload = function (ev) {
+  reader.onload = async function (ev) {
     // 1. Prüfen, ohne etwas zu verändern
     let data;
     try {
@@ -1713,12 +1900,24 @@ backupFileInput.addEventListener("change", function (e) {
       return;
     }
     const newProjects = hasProjects ? data.projects.filter((p) => p && typeof p === "object" && !Array.isArray(p)) : null;
+    let newSettings = null;
+    let backupImage = "";
+    if (hasSettings) {
+      newSettings = Object.assign({}, data.settings);
+      backupImage = isDataImage(newSettings.uploadedImage) ? newSettings.uploadedImage : "";
+      // Bilder nicht in localStorage ablegen, sondern in IndexedDB
+      delete newSettings.uploadedImage;
+      delete newSettings.customBannerDataUrl;
+      // Externe Bild-Adressen aus alten Backups verwerfen
+      delete newSettings.bannerUrl;
+      delete newSettings.photoUrl;
+    }
 
     // 2. Nachfragen: Ein Import ersetzt die vorhandenen Daten vollständig
     const currentCount = readProjects().length;
     const parts = [];
     if (hasProjects) parts.push(`${currentCount} gespeicherte Projekt(e) werden durch ${newProjects.length} Projekt(e) aus dem Backup ersetzt.`);
-    if (hasSettings) parts.push("Die aktuellen Einstellungen und das Etikett im Editor werden überschrieben.");
+    if (hasSettings) parts.push("Die aktuellen Einstellungen, das Bild und das Etikett im Editor werden überschrieben.");
     if (!confirm("Backup wiederherstellen?\n\n" + parts.join("\n") + "\n\nTipp: Vorher mit „Backup exportieren“ sichern.")) return;
 
     // 3. Alles oder nichts schreiben: bei vollem Speicher den alten Stand zurückholen
@@ -1726,7 +1925,7 @@ backupFileInput.addEventListener("change", function (e) {
     const oldProjects = localStorage.getItem(PROJECTS_KEY);
     try {
       if (hasProjects) localStorage.setItem(PROJECTS_KEY, JSON.stringify(newProjects));
-      if (hasSettings) localStorage.setItem(STORAGE_KEY, JSON.stringify(data.settings));
+      if (hasSettings) localStorage.setItem(STORAGE_KEY, JSON.stringify(newSettings));
     } catch (err) {
       try {
         if (oldProjects === null) localStorage.removeItem(PROJECTS_KEY);
@@ -1738,17 +1937,29 @@ backupFileInput.addEventListener("change", function (e) {
       }
       showToast(
         isQuotaError(err)
-          ? "Backup ist zu groß für den Browser-Speicher – nichts wurde geändert. Tipp: weniger oder kleinere Bilder verwenden."
+          ? "Backup ist zu groß für den Browser-Speicher – nichts wurde geändert."
           : "Backup konnte nicht gespeichert werden – nichts wurde geändert.",
         "error"
       );
       return;
     }
 
-    loadSettings();
-    renderSavedProjects();
-    generateLabels();
-    showToast("Backup wiederhergestellt!", "success");
+    try {
+      loadSettings();
+      if (hasSettings) {
+        // Das Bild im Backup ersetzt das aktuelle (oder entfernt es, wenn das Backup keins enthält)
+        legacyImagePending = "";
+        setUploadedImageBlob(backupImage ? dataUrlToBlob(backupImage) : null);
+        if (backupImage && !uploadedImageBlob) showToast("Bild im Backup ist beschädigt und wurde übersprungen.", "error");
+        await persistUploadedImage();
+      }
+      renderSavedProjects();
+      generateLabels();
+      showToast("Backup wiederhergestellt!", "success");
+    } catch (err) {
+      console.warn("Backup-Import:", err);
+      showToast("Backup wurde gespeichert, das Bild konnte aber nicht übernommen werden.", "error");
+    }
   };
   reader.readAsText(file, "UTF-8");
 });
@@ -1756,62 +1967,74 @@ backupFileInput.addEventListener("change", function (e) {
 /* ==========================================
    Bilder Upload
 ========================================== */
-function downscaleImage(dataUrl, mime, maxPx, done) {
-  if (mime === "image/svg+xml") return done(dataUrl);
-  const img = new Image();
-  img.onload = function () {
-    const k = Math.min(1, maxPx / Math.max(img.width, img.height));
-    if (k === 1 && dataUrl.length < 300000) return done(dataUrl);
-    const c = document.createElement("canvas");
-    c.width = Math.max(1, Math.round(img.width * k));
-    c.height = Math.max(1, Math.round(img.height * k));
-    const ctx = c.getContext("2d");
-    if (mime !== "image/png") {
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(0, 0, c.width, c.height);
-    }
-    ctx.drawImage(img, 0, 0, c.width, c.height);
-    done(mime === "image/png" ? c.toDataURL("image/png") : c.toDataURL("image/jpeg", 0.88));
-  };
-  img.onerror = function () {
-    done(dataUrl);
-  };
-  img.src = dataUrl;
+// Bild verkleinern und als Blob liefern (null, wenn die Datei kein lesbares Bild ist)
+function downscaleImage(file, maxPx) {
+  return new Promise((resolve) => {
+    if (file.type === "image/svg+xml") return resolve(file);
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = function () {
+      URL.revokeObjectURL(url);
+      const k = Math.min(1, maxPx / Math.max(img.width, img.height));
+      if (k === 1 && file.size < 300000) return resolve(file);
+      const c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(img.width * k));
+      c.height = Math.max(1, Math.round(img.height * k));
+      const ctx = c.getContext("2d");
+      const keepAlpha = file.type === "image/png" || file.type === "image/webp" || file.type === "image/gif";
+      if (!keepAlpha) {
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, c.width, c.height);
+      }
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      c.toBlob((blob) => resolve(blob || file), keepAlpha ? "image/png" : "image/jpeg", 0.88);
+    };
+    img.onerror = function () {
+      URL.revokeObjectURL(url);
+      resolve(null);
+    };
+    img.src = url;
+  });
 }
 
-photoUpload.addEventListener("change", function (e) {
+photoUpload.addEventListener("change", async function (e) {
   const file = e.target.files[0];
   if (!file) return;
-  if (!/^image\//.test(file.type)) {
+  if (!/^image\//i.test(file.type)) {
     showToast("Bitte eine Bilddatei wählen (JPG, PNG, WebP, SVG).", "error");
     photoUpload.value = "";
     return;
   }
-  const limit = file.type === "image/svg+xml" ? MAX_SVG_BYTES : MAX_IMAGE_BYTES;
+  const isSvg = file.type.toLowerCase() === "image/svg+xml";
+  const limit = isSvg ? MAX_SVG_BYTES : MAX_IMAGE_BYTES;
   if (file.size > limit) {
-    showToast(`Bild ist zu groß (${formatMb(file.size)}, max. ${formatMb(limit)}${file.type === "image/svg+xml" ? " für SVG" : ""}).`, "error");
+    // SVG wird nicht verkleinert, darum eine eigene, kleinere Grenze
+    showToast(`Bild ist zu groß (${formatMb(file.size)}, max. ${formatMb(limit)}${isSvg ? " für SVG" : ""}).`, "error");
     photoUpload.value = "";
     return;
   }
-  const reader = new FileReader();
-  reader.onload = function (event) {
-    downscaleImage(event.target.result, file.type, 900, function (result) {
-      uploadedImage = result;
-      saveSettings();
-      syncCsvImages();
-      refreshLabels();
-      showToast("Werkzeugbild geladen.", "success");
-    });
-  };
-  reader.readAsDataURL(file);
+  const blob = await downscaleImage(file, 900);
+  if (!blob) {
+    showToast("Bild konnte nicht gelesen werden.", "error");
+    photoUpload.value = "";
+    return;
+  }
+  legacyImagePending = "";
+  setUploadedImageBlob(blob);
+  saveSettings();
+  syncCsvImages();
+  refreshLabels();
+  const stored = await persistUploadedImage();
+  showToast(stored ? "Werkzeugbild geladen und gespeichert." : "Werkzeugbild geladen (nur bis zum Neuladen).", stored ? "success" : "info");
 });
 
 clearImageBtn.addEventListener("click", function () {
-  uploadedImage = "";
+  legacyImagePending = "";
+  setUploadedImageBlob(null);
+  persistUploadedImage();
+  customBannerSpec = null;
   customBannerDataUrl = "";
   photoUpload.value = "";
-  photoUrl.value = "";
-  bannerUrl.value = "";
   manufacturers.custom.banner = "";
   saveSettings();
   syncCsvImages();
@@ -1846,7 +2069,7 @@ function refreshLabels() {
 
 function syncCsvImages() {
   if (!isCsvMode) return;
-  const src = uploadedImage || photoUrl.value.trim();
+  const src = uploadedImage;
   importedLabels.forEach((it) => {
     it.photoSrc = src;
   });
@@ -1932,7 +2155,7 @@ const generateLabelsSoon = debounce(function () {
   if (!isCsvMode) generateLabels();
 }, 150);
 
-[manufacturer, title, inventory, category, bannerUrl, photoUrl, items, qrText, count].forEach((el) => {
+[manufacturer, title, inventory, category, items, qrText, count].forEach((el) => {
   const handler = function () {
     if (csvFieldHint()) return;
     generateLabelsSoon();
@@ -2004,6 +2227,12 @@ window.addEventListener("load", function () {
   loadSettings();
   renderSavedProjects();
   generateLabels();
+  // Bild kommt asynchron aus IndexedDB (bzw. wird aus v3.4 übernommen), danach neu zeichnen
+  loadStoredImages(legacyImagePending).then((changed) => {
+    if (!changed) return;
+    syncCsvImages();
+    refreshLabels();
+  });
 });
 
 /* ==========================================

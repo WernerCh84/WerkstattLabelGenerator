@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="description" content="Offline-Etikettengenerator für Werkzeugkoffer, Systainer, L-BOXX und Lagerkästen">
 <meta name="theme-color" content="#111315">
@@ -15,7 +15,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="WerkstattLabel">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>WerkstattLabelGenerator v3.5</title>
+<title>WerkstattLabelGenerator v3.6</title>
 <link rel="stylesheet" href="css/app.css">
 <style id="pageStyle"></style>
 </head>
@@ -30,7 +30,7 @@
       <div class="logo">
         <span>⚙️ WerkstattLabel</span>
       </div>
-      <span class="version-pill">v3.5 PRO</span>
+      <span class="version-pill">v3.6 PRO</span>
     </div>
 
     <!-- 1. HERSTELLER & FORMAT -->
@@ -284,12 +284,6 @@ Gürtelhaken &amp; Koffer-Einlage</textarea>
 
       <label for="photoUpload">Werkzeugbild hochladen</label>
       <input type="file" id="photoUpload" accept="image/*">
-
-      <label for="photoUrl">Oder Bild-URL eingeben</label>
-      <input type="url" id="photoUrl" placeholder="https://...">
-
-      <label for="bannerUrl">Direkte Banner-Bild URL (optional)</label>
-      <input type="url" id="bannerUrl" placeholder="Leer lassen für Marken-Banner">
 
       <button type="button" id="clearImageBtn" class="btn-secondary" style="margin-top:8px;">
         Bilder &amp; Banner zurücksetzen
