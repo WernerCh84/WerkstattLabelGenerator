@@ -39,8 +39,13 @@ funktioniert auch, dann aber ohne Installation und Offline-Cache.)
 
 ## Updates
 
-Nach Änderungen an App-Dateien in `sw.js` die `CACHE_VERSION` erhöhen. Installierte Apps
-laden das Update beim nächsten Start (Hinweis „Update verfügbar“).
+Die `CACHE_VERSION` in `sw.js` wird beim Veröffentlichen automatisch gesetzt: Der Workflow
+`pages.yml` bildet einen Hash über alle App-Dateien und ersetzt damit den Platzhalter
+`werkstattlabel-dev`. Von Hand muss nichts erhöht werden. Ändern sich App-Dateien, laden
+installierte Apps das Update beim nächsten Start (Hinweis „Update verfügbar“).
+
+Die GitHub Actions im Workflow sind auf feste Commit-SHAs festgelegt. Dependabot
+(`.github/dependabot.yml`) schlägt monatlich Aktualisierungen per Pull Request vor.
 
 ## Aufbau
 
