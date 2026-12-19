@@ -1,5 +1,5 @@
 /* ==========================================================================
-   WerkstattLabelGenerator v3.6 — JavaScript Engine mit Skalierungs-Reglern
+   WerkstattLabelGenerator v3.7 — JavaScript Engine mit Skalierungs-Reglern
    ========================================================================== */
 
 // Schutz gegen Einbetten in fremde Seiten (Clickjacking). GitHub Pages kann keinen
@@ -401,7 +401,9 @@ function cleanBannerSpec(spec) {
 
 let customBannerSpec = null;
 
-function generateCustomBannerSvg(spec) {
+// W = Breite der SVG-Zeichenfläche bei fester Höhe 220 (passend zum Seitenverhältnis des Banner-Streifens)
+function generateCustomBannerSvg(spec, W) {
+  W = Math.round(W || 1200);
   const sp = spec || currentBannerSpec();
   const tText = (sp.text || "MEINE WERKSTATT").trim();
   const sText = (sp.sub || "PROFI INVENTAR").trim();
@@ -427,16 +429,17 @@ function generateCustomBannerSvg(spec) {
   }
 
   // Untertitel zuerst, der Haupttext bekommt den Rest der Breite
-  const sub = fitBannerText(sText, 32, 3, 0.62, 420, 0.55);
-  const mainMax = Math.max(380, 1155 - 50 - sub.width - 40);
+  const showSub = W >= 900 && sText.length > 0;
+  const sub = fitBannerText(sText, 32, 3, 0.62, Math.min(420, W * 0.35), 0.55);
+  const mainMax = Math.max(220, W - 45 - 50 - (showSub ? sub.width + 40 : 0));
   const main = fitBannerText(tText, 82, letterSpacing, charFactor, mainMax, 0.5);
 
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 220" width="1200" height="220">
-    <rect width="1200" height="220" fill="${pal.bg}"/>
-    <polygon points="900,0 1200,0 1200,220 810,220" fill="${pal.accent}" opacity="0.25"/>
-    <rect x="0" y="198" width="1200" height="22" fill="${pal.accent}"/>
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} 220" width="${W}" height="220">
+    <rect width="${W}" height="220" fill="${pal.bg}"/>
+    <polygon points="${W - 300},0 ${W},0 ${W},220 ${W - 390},220" fill="${pal.accent}" opacity="0.25"/>
+    <rect x="0" y="198" width="${W}" height="22" fill="${pal.accent}"/>
     <text x="50" y="128" fill="${pal.fg}" font-family="${fontFamily}" font-weight="900" font-size="${main.size}" letter-spacing="${letterSpacing}"${main.attrs}>${escapeHtml(tText)}</text>
-    <text x="1155" y="122" fill="${pal.fg}" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="${sub.size}" letter-spacing="3" text-anchor="end" opacity="0.9"${sub.attrs}>${escapeHtml(sText)}</text>
+    ${showSub ? `<text x="${W - 45}" y="122" fill="${pal.fg}" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="${sub.size}" letter-spacing="3" text-anchor="end" opacity="0.9"${sub.attrs}>${escapeHtml(sText)}</text>` : ""}
   </svg>`;
   return "data:image/svg+xml;utf8," + encodeURIComponent(svg);
 }
@@ -471,20 +474,23 @@ function svgDataUrl(svg) {
 }
 
 // Entwurf A: Eichenholz mit eingebrannter Schrift, Sägeblatt und Stahllineal
-function createWoodBannerSvg(titleText, subText) {
+function createWoodBannerSvg(titleText, subText, W) {
+  W = Math.round(W || 1200);
   const seed = bannerSeed(titleText);
-  // Text sitzt im mittleren Streifen, damit er auch bei flachen Etiketten (Cover-Zuschnitt) sichtbar bleibt
+  const showSaw = W >= 620;
+  const showSub = W >= 900;
+  const textEnd = showSaw ? W - 210 : W - 40;
   const sub = fitBannerText(subText, 24, 6, 0.66, 340, 0.6);
-  const main = fitBannerText(titleText, 80, 4, 0.72, Math.max(360, 990 - 56 - sub.width - 40), 0.5);
+  const main = fitBannerText(titleText, 80, 4, 0.72, Math.max(220, textEnd - 56 - (showSub ? sub.width + 40 : 0)), 0.5);
   const teeth = Array.from({ length: 16 }, (_, i) => {
     const a = (i * 22.5 * Math.PI) / 180;
     return `<path d="M${(40 * Math.cos(a)).toFixed(1)} ${(40 * Math.sin(a)).toFixed(1)} L${(50 * Math.cos(a + 0.2)).toFixed(1)} ${(50 * Math.sin(a + 0.2)).toFixed(1)}"/>`;
   }).join("");
-  const ticks = Array.from({ length: 120 }, (_, i) => {
+  const ticks = Array.from({ length: Math.ceil(W / 10) }, (_, i) => {
     const h = i % 10 === 0 ? 16 : (i % 5 === 0 ? 11 : 6);
     return `<rect x="${10 + i * 10}" y="192" width="1.6" height="${h}" fill="#374151"/>`;
   }).join("");
-  return svgDataUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 220" width="1200" height="220">
+  return svgDataUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} 220" width="${W}" height="220">
   <defs>
     <filter id="g" x="0" y="0" width="100%" height="100%">
       <feTurbulence type="fractalNoise" baseFrequency="0.0035 0.09" numOctaves="3" seed="${seed}"/>
@@ -495,45 +501,49 @@ function createWoodBannerSvg(titleText, subText) {
     <radialGradient id="v" cx="0.5" cy="0.5" r="0.75"><stop offset="0.55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#2a1607" stop-opacity="0.45"/></radialGradient>
     <linearGradient id="st" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e5e7eb"/><stop offset="1" stop-color="#9ca3af"/></linearGradient>
   </defs>
-  <rect width="1200" height="190" fill="url(#w)"/>
-  <rect width="1200" height="190" fill="#000" filter="url(#g)"/>
-  <ellipse cx="700" cy="62" rx="26" ry="9" fill="#6b3f1a" opacity="0.35"/>
-  <rect width="1200" height="190" fill="url(#v)"/>
-  <rect width="1200" height="3" fill="#f0c98f" opacity="0.6"/>
+  <rect width="${W}" height="190" fill="url(#w)"/>
+  <rect width="${W}" height="190" fill="#000" filter="url(#g)"/>
+  <ellipse cx="${Math.round(W * 0.58)}" cy="62" rx="26" ry="9" fill="#6b3f1a" opacity="0.35"/>
+  <rect width="${W}" height="190" fill="url(#v)"/>
+  <rect width="${W}" height="3" fill="#f0c98f" opacity="0.6"/>
   <text x="56" y="124" fill="#3b1f0b" opacity="0.92" font-family="Georgia, Times New Roman, serif" font-weight="700" font-size="${main.size}" letter-spacing="4"${main.attrs}>${escapeHtml(titleText)}</text>
-  <text x="990" y="120" fill="#3b1f0b" opacity="0.78" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="${sub.size}" letter-spacing="6" text-anchor="end"${sub.attrs}>${escapeHtml(subText)}</text>
-  <g transform="translate(1090,100)" fill="none" stroke="#3b1f0b" stroke-width="5" stroke-linecap="round" opacity="0.8">
+  ${showSub ? `<text x="${textEnd}" y="120" fill="#3b1f0b" opacity="0.78" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="${sub.size}" letter-spacing="6" text-anchor="end"${sub.attrs}>${escapeHtml(subText)}</text>` : ""}
+  ${showSaw ? `<g transform="translate(${W - 110},100)" fill="none" stroke="#3b1f0b" stroke-width="5" stroke-linecap="round" opacity="0.8">
     <circle r="40"/><circle r="7" fill="#3b1f0b"/>${teeth}
-  </g>
-  <rect y="190" width="1200" height="30" fill="url(#st)"/>
-  <rect y="190" width="1200" height="2" fill="#6b7280"/>
+  </g>` : ""}
+  <rect y="190" width="${W}" height="30" fill="url(#st)"/>
+  <rect y="190" width="${W}" height="2" fill="#6b7280"/>
   ${ticks}
 </svg>`);
 }
 
 // Entwurf B: komplett Anthrazit mit Bernstein-Akzent und Maßband-Skala
-function createGraphiteBannerSvg(titleText, subText) {
+function createGraphiteBannerSvg(titleText, subText, W) {
+  W = Math.round(W || 1200);
+  const showSub = W >= 900;
   const sub = fitBannerText(subText, 22, 6, 0.66, 340, 0.6);
-  const main = fitBannerText(titleText, 78, 3, 0.68, Math.max(360, 1160 - 76 - sub.width - 110), 0.5);
-  const ticks = Array.from({ length: 52 }, (_, i) => {
+  const main = fitBannerText(titleText, 78, 3, 0.68, Math.max(220, W - 40 - 76 - (showSub ? sub.width + 110 : 0)), 0.5);
+  const tickCount = Math.min(52, Math.max(0, Math.floor((W - 260) / 9)));
+  const tickStart = W - 40 - tickCount * 9;
+  const ticks = Array.from({ length: tickCount }, (_, i) => {
     const h = i % 10 === 0 ? 22 : (i % 5 === 0 ? 14 : 8);
-    return `<rect x="${720 + i * 9}" y="${208 - h}" width="2" height="${h}" fill="#f0a830" opacity="0.55"/>`;
+    return `<rect x="${tickStart + i * 9}" y="${208 - h}" width="2" height="${h}" fill="#f0a830" opacity="0.55"/>`;
   }).join("");
-  return svgDataUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 220" width="1200" height="220">
+  return svgDataUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} 220" width="${W}" height="220">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2b2f36"/><stop offset="1" stop-color="#1b1e23"/></linearGradient>
     <linearGradient id="sh" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.06"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
     <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="11" cy="11" r="2.2" fill="#fff" opacity="0.05"/></pattern>
   </defs>
-  <rect width="1200" height="220" fill="url(#bg)"/>
-  <rect x="700" width="500" height="220" fill="url(#dots)"/>
-  <rect width="1200" height="110" fill="url(#sh)"/>
+  <rect width="${W}" height="220" fill="url(#bg)"/>
+  <rect x="${Math.max(0, W - 500)}" width="${Math.min(W, 500)}" height="220" fill="url(#dots)"/>
+  <rect width="${W}" height="110" fill="url(#sh)"/>
   <rect x="0" y="0" width="14" height="220" fill="#f0a830"/>
   <text x="76" y="120" fill="#f8fafc" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="${main.size}" letter-spacing="3"${main.attrs}>${escapeHtml(titleText)}</text>
-  <rect x="${Math.round(1160 - sub.width - 80)}" y="104" width="56" height="5" rx="2" fill="#f0a830"/>
-  <text x="1160" y="116" fill="#f0a830" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="${sub.size}" letter-spacing="6" text-anchor="end"${sub.attrs}>${escapeHtml(subText)}</text>
+  ${showSub ? `<rect x="${Math.round(W - 40 - sub.width - 80)}" y="104" width="56" height="5" rx="2" fill="#f0a830"/>
+  <text x="${W - 40}" y="116" fill="#f0a830" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="${sub.size}" letter-spacing="6" text-anchor="end"${sub.attrs}>${escapeHtml(subText)}</text>` : ""}
   ${ticks}
-  <rect y="216" width="1200" height="4" fill="#f0a830"/>
+  <rect y="216" width="${W}" height="4" fill="#f0a830"/>
 </svg>`);
 }
 
@@ -558,14 +568,14 @@ const manufacturers = {
 };
 
 const bannerCache = {};
-function getThemeBanner(mKey, themeKey) {
+function getThemeBanner(mKey, themeKey, W) {
   const m = manufacturers[mKey] || manufacturers.neutral;
   const theme = bannerThemes[themeKey] ? themeKey : "holz";
-  const id = `${theme}|${mKey}`;
+  const id = `${theme}|${mKey}|${W}`;
   if (!bannerCache[id]) {
     const t = m.bannerTitle || m.name;
     const sub = m.bannerSub || BRAND_SUB;
-    bannerCache[id] = theme === "anthrazit" ? createGraphiteBannerSvg(t, sub) : createWoodBannerSvg(t, sub);
+    bannerCache[id] = theme === "anthrazit" ? createGraphiteBannerSvg(t, sub, W) : createWoodBannerSvg(t, sub, W);
   }
   return bannerCache[id];
 }
@@ -1224,8 +1234,30 @@ function loadSettings() {
 /* ==========================================
    Etikett rendern (inkl. Skalierungsreglern)
 ========================================== */
+// Breite der Banner-Zeichenfläche (Höhe 220) passend zum Seitenverhältnis des Banner-Streifens,
+// damit das Banner bei keinem Format abgeschnitten wird
+function bannerCanvasWidth(dim, heightPct) {
+  const borderMm = 1.85;
+  const bw = Math.max(5, dim.widthMm - borderMm);
+  const bh = Math.max(2, ((dim.heightMm - borderMm) * heightPct) / 100);
+  const w = Math.round((220 * bw) / bh / 10) * 10;
+  return Math.min(9000, Math.max(440, w));
+}
+
+const customBannerCache = new Map();
+function getCustomBanner(W) {
+  const spec = customBannerSpec || currentBannerSpec();
+  const key = JSON.stringify(spec) + "|" + W;
+  if (!customBannerCache.has(key)) {
+    if (customBannerCache.size > 50) customBannerCache.clear();
+    customBannerCache.set(key, generateCustomBannerSvg(spec, W));
+  }
+  return customBannerCache.get(key);
+}
+
 function buildLabelElement(itemData) {
   const dim = getActiveFormatDimensions();
+  const bannerW = bannerCanvasWidth(dim, parseInt(bannerHeightRange.value, 10) || 22);
   const mKey = (itemData.manufacturer || "neutral").toLowerCase().trim();
   const themeKey = bannerThemes[bannerTheme.value] ? bannerTheme.value : "holz";
   const theme = bannerThemes[themeKey] || bannerThemes.holz;
@@ -1234,7 +1266,7 @@ function buildLabelElement(itemData) {
     name: (manufacturers[mKey] || manufacturers.neutral).name,
     color: theme.color,
     css: theme.css,
-    banner: getThemeBanner(manufacturers[mKey] ? mKey : "neutral", themeKey)
+    banner: getThemeBanner(manufacturers[mKey] ? mKey : "neutral", themeKey, bannerW)
   };
 
   let sizeClass = "size-wide";
@@ -1271,10 +1303,7 @@ function buildLabelElement(itemData) {
   const banner = document.createElement("div");
   banner.className = "banner";
   let activeBanner = config.banner;
-  if (isCustom) {
-    if (!customBannerDataUrl) customBannerDataUrl = generateCustomBannerSvg();
-    activeBanner = customBannerDataUrl;
-  }
+  if (isCustom) activeBanner = getCustomBanner(bannerW);
 
   if (activeBanner) banner.style.backgroundImage = cssUrl(activeBanner);
   banner.style.height = `${bHeightPct}%`;
@@ -1490,6 +1519,7 @@ function renderLabelsAndTable(sourceList) {
   });
 
   fitTitles();
+  applyZoom();
   if (qrErrorCount > 0) {
     showToast(`${qrErrorCount} QR-Code(s) zu lang (max. ${QR.maxBytes(QR.MAX_VERSION)} Zeichen) – rotes Kreuz statt Code.`, "error");
   }
@@ -1854,7 +1884,7 @@ exportBtn.addEventListener("click", async function () {
     settings.uploadedImage = legacyImagePending;
   }
   const backup = {
-    version: "3.6",
+    version: "3.7",
     exportedAt: new Date().toISOString(),
     settings: settings,
     projects: readProjects()
@@ -2072,7 +2102,7 @@ function csvFieldHint() {
   if (!isCsvMode) return false;
   if (!csvHintShown) {
     csvHintShown = true;
-    showToast("CSV-Modus aktiv: Felder gelten erst nach „Zurück zum Einzel-Editor“ oder „Schilder neu erzeugen“.", "info");
+    showToast("CSV-Modus aktiv: Felder gelten erst nach „Zurück zum Einzel-Editor“.", "info");
   }
   return true;
 }
@@ -2225,6 +2255,77 @@ window.addEventListener("load", function () {
     refreshLabels();
   });
 });
+
+/* ==========================================
+   Oberfläche: einklappbare Abschnitte & Vorschau-Zoom
+========================================== */
+const UI_KEY = "WerkstattLabel_UI";
+function readUiState() {
+  try {
+    const v = JSON.parse(localStorage.getItem(UI_KEY) || "{}");
+    return v && typeof v === "object" ? v : {};
+  } catch (e) {
+    return {};
+  }
+}
+function writeUiState(patch) {
+  try {
+    localStorage.setItem(UI_KEY, JSON.stringify(Object.assign(readUiState(), patch)));
+  } catch (e) {
+    /* nicht kritisch */
+  }
+}
+
+(function initSections() {
+  const st = readUiState().sections || {};
+  document.querySelectorAll("details.section[id]").forEach((d) => {
+    if (typeof st[d.id] === "boolean") d.open = st[d.id];
+    d.addEventListener("toggle", () => {
+      const cur = readUiState().sections || {};
+      cur[d.id] = d.open;
+      writeUiState({ sections: cur });
+    });
+  });
+})();
+
+const sheetViewport = document.getElementById("sheetViewport");
+const zoomInfo = document.getElementById("zoomInfo");
+const zoomBtns = document.querySelectorAll(".zoom-btn");
+let zoomMode = readUiState().zoom === "1" ? "1" : "fit";
+
+// Etiketten bei "Einpassen" so verkleinern, dass sie in die Vorschau passen (Druck bleibt 1:1)
+function applyZoom() {
+  if (!sheetViewport) return;
+  zoomBtns.forEach((b) => b.classList.toggle("active", b.dataset.zoom === zoomMode));
+  sheet.style.transform = "";
+  sheet.style.width = "";
+  sheetViewport.style.height = "";
+  sheetViewport.classList.toggle("fit", zoomMode === "fit");
+  const first = sheet.querySelector(".label");
+  let z = 1;
+  if (zoomMode === "fit" && first) {
+    const avail = sheetViewport.clientWidth - 8;
+    const needed = first.offsetWidth + 16;
+    z = Math.min(1, avail / needed);
+  }
+  if (z < 0.999) {
+    sheet.style.width = sheetViewport.clientWidth / z + "px";
+    sheet.style.transform = `scale(${z.toFixed(4)})`;
+    sheetViewport.style.height = Math.ceil(sheet.offsetHeight * z) + 16 + "px";
+  }
+  zoomInfo.textContent = Math.round(z * 100) + " %";
+  zoomInfo.hidden = zoomMode !== "fit";
+}
+
+zoomBtns.forEach((b) =>
+  b.addEventListener("click", () => {
+    zoomMode = b.dataset.zoom === "1" ? "1" : "fit";
+    writeUiState({ zoom: zoomMode });
+    applyZoom();
+  })
+);
+window.addEventListener("resize", debounce(applyZoom, 100));
+window.addEventListener("afterprint", applyZoom);
 
 /* ==========================================
    App-Funktionen: Drucken-Button, Installation, Offline (Service Worker)
