@@ -651,6 +651,22 @@ button:active {
 -------------------------------------- */
 .theme-holz         { border-color: #7a4a1f; }
 .theme-anthrazit    { border-color: #2b2f36; }
+.theme-marke         { border-color: #334155; }
+.theme-marke.brand-dewalt     { border-color: #febd17; }
+.theme-marke.brand-bosch      { border-color: #005691; }
+.theme-marke.brand-milwaukee  { border-color: #db011c; }
+.theme-marke.brand-makita     { border-color: #008290; }
+.theme-marke.brand-festool    { border-color: #78be20; }
+.theme-marke.brand-tanos      { border-color: #009fe3; }
+.theme-marke.brand-bott       { border-color: #005596; }
+.theme-marke.brand-sortimo    { border-color: #004990; }
+.theme-marke.brand-metabo     { border-color: #127a43; }
+.theme-marke.brand-wera       { border-color: #78b928; }
+.theme-marke.brand-knipex     { border-color: #e30613; }
+.theme-marke.brand-fischer    { border-color: #e3000f; }
+.theme-marke.brand-bessey     { border-color: #c8102e; }
+.theme-marke.brand-stanley    { border-color: #111111; }
+.theme-marke.brand-neutral    { border-color: #334155; }
 .template-custom    { border-color: #ffc107; }
 
 /* --------------------------------------

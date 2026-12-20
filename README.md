@@ -68,7 +68,14 @@ Die GitHub Actions im Workflow sind auf feste Commit-SHAs festgelegt. Dependabot
 
 ## Banner und Marken
 
-Die Banner sind eigene, markenneutrale Designs im Werkstatt-Stil (Holz oder
-Anthrazit). Herstellernamen erscheinen nur als schlichter Text, ohne Logos, Markenfarben
-oder Slogans. Alle genannten Marken gehören ihren jeweiligen Inhabern; die App steht in
-keiner Verbindung zu ihnen.
+Unter **Aussehen → Banner-Stil** gibt es drei Stile:
+
+- **Holz (Werkbank Eiche)** und **Anthrazit (modern)**: eigene, markenneutrale Designs.
+  Der Hersteller erscheint nur als schlichter Text.
+- **Marken-Stil (Herstellerfarben)**: das Banner nutzt Farben, Schriftcharakter und
+  typische Gestaltung des gewählten Herstellers (z. B. Gelb/Schwarz mit Warnstreifen,
+  Rot mit Schrägstreifen). Der Etikettenrahmen bekommt die Markenfarbe. Es werden keine
+  Original-Logos verwendet; die Schrift wird mit Systemschriften nachempfunden.
+
+Der Marken-Stil ist für den privaten Eigengebrauch gedacht. Alle genannten Marken gehören
+ihren jeweiligen Inhabern; die App steht in keiner Verbindung zu ihnen.

@@ -1,5 +1,5 @@
 /* ==========================================================================
-   WerkstattLabelGenerator v3.8 — JavaScript Engine mit Skalierungs-Reglern
+   WerkstattLabelGenerator v3.9 — JavaScript Engine mit Skalierungs-Reglern
    ========================================================================== */
 
 // Schutz gegen Einbetten in fremde Seiten (Clickjacking). GitHub Pages kann keinen
@@ -469,7 +469,8 @@ applyCustomBannerBtn.addEventListener("click", function() {
 ========================================== */
 const bannerThemes = {
   holz:      { name: "Holz (Werkbank Eiche)",      color: "#7a4a1f", css: "theme-holz" },
-  anthrazit: { name: "Anthrazit",                 color: "#2b2f36", css: "theme-anthrazit" }
+  anthrazit: { name: "Anthrazit",                 color: "#2b2f36", css: "theme-anthrazit" },
+  marke:     { name: "Marken-Stil (Herstellerfarben)", color: "#334155", css: "theme-marke" }
 };
 
 function bannerSeed(text) {
@@ -571,6 +572,95 @@ function createGraphiteBannerSvg(titleText, subText, W) {
 </svg>`);
 }
 
+// Marken-Stil: Herstellerfarben, Schriftcharakter und typische Gestaltung (nur Eigengebrauch)
+const BRAND_FONTS = {
+  heavy: { family: "'Arial Black', 'Helvetica Neue', Arial, sans-serif", weight: 900, cf: 0.84 },
+  bold:  { family: "'Segoe UI', 'Helvetica Neue', Arial, sans-serif", weight: 800, cf: 0.70 },
+  wide:  { family: "Verdana, 'Segoe UI', Arial, sans-serif", weight: 700, cf: 0.80 },
+  round: { family: "'Trebuchet MS', 'Segoe UI', Arial, sans-serif", weight: 800, cf: 0.64 }
+};
+const brandStyles = {
+  dewalt:    { title: "DEWALT",    sub: "GUARANTEED TOUGH",    bg: "#febd17", fg: "#111111", accent: "#111111", subColor: "#111111", border: "#febd17", icon: "#111111", font: "heavy", italic: true,  deco: "hazard" },
+  bosch:     { title: "BOSCH",     sub: "PROFESSIONAL",        bg: "#005691", fg: "#ffffff", accent: "#e30613", subColor: "#ffffff", border: "#005691", font: "bold",  italic: false, deco: "slash", badge: true },
+  milwaukee: { title: "MILWAUKEE", sub: "HEAVY DUTY",          bg: "#db011c", fg: "#ffffff", accent: "#111111", subColor: "#ffffff", border: "#db011c", font: "heavy", italic: true,  deco: "slash", badge: true },
+  makita:    { title: "MAKITA",    sub: "LXT / XGT SYSTEM",    bg: "#008290", fg: "#ffffff", accent: "#e30613", subColor: "#ffffff", border: "#008290", font: "wide",  italic: true,  deco: "bar" },
+  festool:   { title: "FESTOOL",   sub: "SYSTAINER³ SYSTEM",   bg: "#25282c", fg: "#ffffff", accent: "#78be20", subColor: "#78be20", border: "#78be20", icon: "#4d8f12", font: "bold", italic: false, deco: "bar" },
+  tanos:     { title: "TANOS",     sub: "SYSTAINER® SYSTEMS",  bg: "#2b2e34", fg: "#ffffff", accent: "#009fe3", subColor: "#009fe3", border: "#009fe3", font: "bold",  italic: false, deco: "bar" },
+  bott:      { title: "bott",      sub: "VARIO3 WORKSPACE",    bg: "#005596", fg: "#ffffff", accent: "#e30613", subColor: "#ffffff", border: "#005596", font: "round", italic: false, deco: "bar", cf: 0.62 },
+  sortimo:   { title: "SORTIMO",   sub: "L-BOXX / T-BOXX",     bg: "#004990", fg: "#ffffff", accent: "#ffd200", subColor: "#ffd200", border: "#004990", font: "heavy", italic: false, deco: "slash" },
+  metabo:    { title: "METABO",    sub: "CAS CORDLESS SYSTEM", bg: "#127a43", fg: "#ffffff", accent: "#111111", subColor: "#ffffff", border: "#127a43", font: "heavy", italic: true,  deco: "slash" },
+  wera:      { title: "WERA",      sub: "BE A TOOL REBEL",     bg: "#141414", fg: "#ffffff", accent: "#78b928", subColor: "#78b928", border: "#78b928", icon: "#4f8a16", font: "heavy", italic: true, deco: "bar" },
+  knipex:    { title: "KNIPEX",    sub: "DIE ZANGENMARKE",     bg: "#e30613", fg: "#ffffff", accent: "#111111", subColor: "#ffffff", border: "#e30613", font: "heavy", italic: false, deco: "bar" },
+  fischer:   { title: "fischer",   sub: "BEFESTIGUNGSSYSTEME", bg: "#e3000f", fg: "#ffffff", accent: "#111111", subColor: "#ffffff", border: "#e3000f", font: "round", italic: false, deco: "bar", cf: 0.6 },
+  bessey:    { title: "BESSEY",    sub: "SPANNTECHNIK",        bg: "#c8102e", fg: "#ffffff", accent: "#111111", subColor: "#ffffff", border: "#c8102e", font: "heavy", italic: true,  deco: "slash", badge: true },
+  stanley:   { title: "STANLEY",   sub: "FATMAX PRO-STACK",    bg: "#fedb00", fg: "#111111", accent: "#111111", subColor: "#111111", border: "#111111", icon: "#111111", font: "heavy", italic: false, deco: "box" },
+  neutral:   { title: "WERKSTATT", sub: "INVENTAR & LAGER",    bg: "#334155", fg: "#ffffff", accent: "#ffc107", subColor: "#ffc107", border: "#334155", font: "bold",  italic: false, deco: "bar" }
+};
+
+function createBrandBannerSvg(b, W) {
+  W = Math.round(W || 1200);
+  const F = BRAND_FONTS[b.font] || BRAND_FONTS.bold;
+  const deco = b.deco;
+  const cy = deco === "hazard" ? 92 : 104;
+  const titleX = deco === "slash" ? 128 : (deco === "box" ? 40 : 56);
+  const boxPad = deco === "box" ? 34 : 0;
+  const badgePad = b.badge ? 26 : 0;
+  const L = layoutBannerTexts(W, W - 44 - titleX - boxPad * 2,
+    { text: b.title, size: deco === "box" ? 112 : 128, spacing: 2, cf: b.cf || F.cf },
+    { text: b.sub, size: 44, spacing: 3, cf: 0.68, gap: 70 + badgePad * 2 });
+  const main = L.main;
+  const sub = L.sub;
+  // Im Kasten muss der Schriftzug exakt passen, egal welche Schrift das Gerät hat
+  if (deco === "box" && !main.attrs) main.attrs = ` textLength="${Math.round(main.width)}" lengthAdjust="spacingAndGlyphs"`;
+  const italic = b.italic ? ` font-style="italic"` : "";
+  const textAttrs = `font-family="${F.family}" font-weight="${F.weight}"${italic}`;
+
+  let decoBack = "";
+  let decoFront = "";
+  if (deco === "hazard") {
+    decoBack = `<pattern id="hz" width="34" height="34" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="17" height="34" fill="${b.accent}"/></pattern>`;
+    decoFront = `<rect y="0" width="${W}" height="8" fill="${b.accent}"/>
+  <rect y="180" width="${W}" height="40" fill="url(#hz)"/>
+  <rect y="176" width="${W}" height="5" fill="${b.accent}"/>`;
+  } else if (deco === "slash") {
+    decoFront = `<polygon points="0,0 82,0 36,220 0,220" fill="${b.accent}"/>
+  <polygon points="96,0 112,0 66,220 50,220" fill="${b.accent}" opacity="0.65"/>
+  <rect y="208" width="${W}" height="12" fill="${b.accent}"/>`;
+  } else if (deco === "box") {
+    const bw = Math.round(main.width + boxPad * 2);
+    const bh = Math.round(main.size * 0.95 + 36);
+    decoFront = `<rect x="${titleX}" y="${Math.round(cy - bh / 2)}" width="${bw}" height="${bh}" rx="10" fill="${b.accent}"/>
+  <rect x="${titleX + 7}" y="${Math.round(cy - bh / 2) + 7}" width="${bw - 14}" height="${bh - 14}" rx="6" fill="none" stroke="${b.bg}" stroke-width="3"/>
+  <rect y="210" width="${W}" height="10" fill="${b.accent}"/>`;
+  } else {
+    decoFront = `<rect x="0" y="0" width="16" height="220" fill="${b.accent}"/>
+  <rect y="202" width="${W}" height="18" fill="${b.accent}"/>`;
+  }
+
+  const titleFill = deco === "box" ? b.bg : b.fg;
+  const subX = W - 44 - badgePad;
+  let subSvg = "";
+  if (L.showSub) {
+    if (b.badge) {
+      const bh = Math.round(sub.size + 26);
+      subSvg += `<rect x="${Math.round(subX - sub.width - badgePad)}" y="${Math.round(cy - bh / 2)}" width="${Math.round(sub.width + badgePad * 2)}" height="${bh}" rx="8" fill="${b.accent}"/>`;
+    }
+    subSvg += `<text x="${Math.round(subX)}" y="${Math.round(cy + sub.size * 0.36)}" fill="${b.subColor}" font-family="'Segoe UI', Arial, sans-serif" font-weight="800" font-size="${sub.size}" letter-spacing="3" text-anchor="end"${sub.attrs}>${escapeHtml(b.sub)}</text>`;
+  }
+
+  return svgDataUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} 220" width="${W}" height="220">
+  <defs>
+    <linearGradient id="sh" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.16"/><stop offset="0.55" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.12"/></linearGradient>
+    ${decoBack}
+  </defs>
+  <rect width="${W}" height="220" fill="${b.bg}"/>
+  <rect width="${W}" height="220" fill="url(#sh)"/>
+  ${decoFront}
+  <text x="${titleX + boxPad}" y="${Math.round(cy + main.size * 0.36)}" fill="${titleFill}" ${textAttrs} font-size="${main.size}" letter-spacing="2"${main.attrs}>${escapeHtml(b.title)}</text>
+  ${subSvg}
+</svg>`);
+}
+
 const BRAND_SUB = "WERKZEUG & ZUBEHÖR";
 const manufacturers = {
   dewalt:    { name: "DeWalt" },
@@ -599,7 +689,8 @@ function getThemeBanner(mKey, themeKey, W) {
   if (!bannerCache[id]) {
     const t = m.bannerTitle || m.name;
     const sub = m.bannerSub || BRAND_SUB;
-    bannerCache[id] = theme === "anthrazit" ? createGraphiteBannerSvg(t, sub, W) : createWoodBannerSvg(t, sub, W);
+    if (theme === "marke") bannerCache[id] = createBrandBannerSvg(hasKey(brandStyles, mKey) ? brandStyles[mKey] : brandStyles.neutral, W);
+    else bannerCache[id] = theme === "anthrazit" ? createGraphiteBannerSvg(t, sub, W) : createWoodBannerSvg(t, sub, W);
   }
   return bannerCache[id];
 }
@@ -1286,11 +1377,14 @@ function buildLabelElement(itemData) {
   const themeKey = hasKey(bannerThemes, bannerTheme.value) ? bannerTheme.value : "holz";
   const theme = bannerThemes[themeKey];
   const isCustom = mKey === "custom";
+  const brandKey = hasKey(manufacturers, mKey) ? mKey : "neutral";
+  const brand = themeKey === "marke" ? (hasKey(brandStyles, brandKey) ? brandStyles[brandKey] : brandStyles.neutral) : null;
   const config = isCustom ? manufacturers.custom : {
-    name: (hasKey(manufacturers, mKey) ? manufacturers[mKey] : manufacturers.neutral).name,
-    color: theme.color,
-    css: theme.css,
-    banner: getThemeBanner(hasKey(manufacturers, mKey) ? mKey : "neutral", themeKey, bannerW)
+    name: manufacturers[brandKey].name,
+    color: brand ? brand.bg : theme.color,
+    icon: brand ? (brand.icon || brand.border) : theme.color,
+    css: brand ? `${theme.css} brand-${hasKey(brandStyles, brandKey) ? brandKey : "neutral"}` : theme.css,
+    banner: getThemeBanner(brandKey, themeKey, bannerW)
   };
 
   let sizeClass = "size-wide";
@@ -1395,7 +1489,7 @@ function buildLabelElement(itemData) {
     const img = document.createElement("img");
     img.className = "photo";
     img.alt = itemData.title || "Werkzeug";
-    const fallbackSvg = createCategoryToolSvg(itemData.category, config.color);
+    const fallbackSvg = createCategoryToolSvg(itemData.category, config.icon || config.color);
     img.src = safeImageUrl(itemData.photoSrc) || fallbackSvg;
     img.onerror = function () {
       this.onerror = null;
@@ -1912,7 +2006,7 @@ exportBtn.addEventListener("click", async function () {
     settings.uploadedImage = legacyImagePending;
   }
   const backup = {
-    version: "3.8",
+    version: "3.9",
     exportedAt: new Date().toISOString(),
     settings: settings,
     projects: readProjects()
