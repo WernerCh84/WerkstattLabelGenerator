@@ -1,5 +1,5 @@
 /* ==========================================================================
-   WerkstattLabelGenerator v3.9 — JavaScript Engine mit Skalierungs-Reglern
+   WerkstattLabelGenerator v3.9.1 — JavaScript Engine mit Skalierungs-Reglern
    ========================================================================== */
 
 // Schutz gegen Einbetten in fremde Seiten (Clickjacking). GitHub Pages kann keinen
@@ -589,9 +589,9 @@ const brandStyles = {
   bott:      { title: "bott",      sub: "VARIO3 WORKSPACE",    bg: "#005596", fg: "#ffffff", accent: "#e30613", subColor: "#ffffff", border: "#005596", font: "round", italic: false, deco: "bar", cf: 0.62 },
   sortimo:   { title: "SORTIMO",   sub: "L-BOXX / T-BOXX",     bg: "#004990", fg: "#ffffff", accent: "#ffd200", subColor: "#ffd200", border: "#004990", font: "heavy", italic: false, deco: "slash" },
   metabo:    { title: "METABO",    sub: "CAS CORDLESS SYSTEM", bg: "#127a43", fg: "#ffffff", accent: "#111111", subColor: "#ffffff", border: "#127a43", font: "heavy", italic: true,  deco: "slash" },
-  wera:      { title: "WERA",      sub: "BE A TOOL REBEL",     bg: "#141414", fg: "#ffffff", accent: "#78b928", subColor: "#78b928", border: "#78b928", icon: "#4f8a16", font: "heavy", italic: true, deco: "bar" },
+  wera:      { title: "Wera",      sub: "BE A TOOL REBEL",     bg: "#141414", fg: "#ffffff", accent: "#8cc63f", subColor: "#141414", border: "#8cc63f", icon: "#4f8a16", font: "heavy", italic: true, deco: "rebel", cf: 0.8 },
   knipex:    { title: "KNIPEX",    sub: "DIE ZANGENMARKE",     bg: "#e30613", fg: "#ffffff", accent: "#111111", subColor: "#ffffff", border: "#e30613", font: "heavy", italic: false, deco: "bar" },
-  fischer:   { title: "fischer",   sub: "BEFESTIGUNGSSYSTEME", bg: "#e3000f", fg: "#ffffff", accent: "#111111", subColor: "#ffffff", border: "#e3000f", font: "round", italic: false, deco: "bar", cf: 0.6 },
+  fischer:   { title: "fischer",   sub: "BEFESTIGUNGSSYSTEME", bg: "#f3f3f3", fg: "#ffffff", accent: "#e3000f", subColor: "#3c3c3c", border: "#e3000f", font: "heavy", italic: false, deco: "box", cf: 0.68, spacing: -2, boxFill: "#e3000f", boxText: "#ffffff", boxStroke: false, boxRx: 4 },
   bessey:    { title: "BESSEY",    sub: "SPANNTECHNIK",        bg: "#c8102e", fg: "#ffffff", accent: "#111111", subColor: "#ffffff", border: "#c8102e", font: "heavy", italic: true,  deco: "slash", badge: true },
   stanley:   { title: "STANLEY",   sub: "FATMAX PRO-STACK",    bg: "#fedb00", fg: "#111111", accent: "#111111", subColor: "#111111", border: "#111111", icon: "#111111", font: "heavy", italic: false, deco: "box" },
   neutral:   { title: "WERKSTATT", sub: "INVENTAR & LAGER",    bg: "#334155", fg: "#ffffff", accent: "#ffc107", subColor: "#ffc107", border: "#334155", font: "bold",  italic: false, deco: "bar" }
@@ -605,15 +605,21 @@ function createBrandBannerSvg(b, W) {
   const titleX = deco === "slash" ? 128 : (deco === "box" ? 40 : 56);
   const boxPad = deco === "box" ? 34 : 0;
   const badgePad = b.badge ? 26 : 0;
-  const L = layoutBannerTexts(W, W - 44 - titleX - boxPad * 2,
-    { text: b.title, size: deco === "box" ? 112 : 128, spacing: 2, cf: b.cf || F.cf },
-    { text: b.sub, size: 44, spacing: 3, cf: 0.68, gap: 70 + badgePad * 2 });
-  const main = L.main;
+  const spacing = typeof b.spacing === "number" ? b.spacing : 2;
+  const panelPad = deco === "rebel" ? 60 : 0;
+  const L = layoutBannerTexts(W, W - 44 - titleX - boxPad * 2 - panelPad,
+    { text: b.title, size: deco === "box" ? 112 : (deco === "rebel" ? 140 : 128), spacing: spacing, cf: b.cf || F.cf },
+    { text: b.sub, size: 44, spacing: 3, cf: 0.68, gap: 70 + badgePad * 2 + panelPad });
   const sub = L.sub;
+  // Ohne Slogan bleibt beim Rebel-Panel rechts ein schmaler Streifen: Titel endet davor
+  const main = deco === "rebel" && !L.showSub
+    ? fitBannerText(b.title, 140, spacing, b.cf || F.cf, Math.max(160, W - 200 - titleX), 0.45)
+    : L.main;
   // Im Kasten muss der Schriftzug exakt passen, egal welche Schrift das Gerät hat
   if (deco === "box" && !main.attrs) main.attrs = ` textLength="${Math.round(main.width)}" lengthAdjust="spacingAndGlyphs"`;
   const italic = b.italic ? ` font-style="italic"` : "";
   const textAttrs = `font-family="${F.family}" font-weight="${F.weight}"${italic}`;
+  const subX = W - 44 - badgePad;
 
   let decoBack = "";
   let decoFront = "";
@@ -629,16 +635,28 @@ function createBrandBannerSvg(b, W) {
   } else if (deco === "box") {
     const bw = Math.round(main.width + boxPad * 2);
     const bh = Math.round(main.size * 0.95 + 36);
-    decoFront = `<rect x="${titleX}" y="${Math.round(cy - bh / 2)}" width="${bw}" height="${bh}" rx="10" fill="${b.accent}"/>
-  <rect x="${titleX + 7}" y="${Math.round(cy - bh / 2) + 7}" width="${bw - 14}" height="${bh - 14}" rx="6" fill="none" stroke="${b.bg}" stroke-width="3"/>
+    const by = Math.round(cy - bh / 2);
+    decoFront = `<rect x="${titleX}" y="${by}" width="${bw}" height="${bh}" rx="${b.boxRx || 10}" fill="${b.boxFill || b.accent}"/>
+  ${b.boxStroke === false ? "" : `<rect x="${titleX + 7}" y="${by + 7}" width="${bw - 14}" height="${bh - 14}" rx="6" fill="none" stroke="${b.bg}" stroke-width="3"/>`}
   <rect y="210" width="${W}" height="10" fill="${b.accent}"/>`;
+  } else if (deco === "rebel") {
+    // Wabenmuster (Bit-Sechskant), schräges Signal-Panel rechts mit dem Slogan
+    const hex = (x, y) => `M${x} ${y - 26}L${x + 22.5} ${y - 13}L${x + 22.5} ${y + 13}L${x} ${y + 26}L${x - 22.5} ${y + 13}L${x - 22.5} ${y - 13}Z`;
+    decoBack = `<pattern id="hx" width="45" height="78" patternUnits="userSpaceOnUse"><path d="${[[22.5, 26], [0, 65], [45, 65], [0, -13], [45, -13]].map((c) => hex(c[0], c[1])).join("")}" fill="none" stroke="${b.accent}" stroke-width="2" stroke-opacity="0.16"/></pattern>
+    <linearGradient id="hf" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000" stop-opacity="0.55"/><stop offset="0.6" stop-color="#000" stop-opacity="0"/></linearGradient>`;
+    const x0 = Math.round(L.showSub ? subX - sub.width - 50 : W - 100);
+    decoFront = `<rect width="${W}" height="220" fill="url(#hx)"/>
+  <rect width="${W}" height="220" fill="url(#hf)"/>
+  <polygon points="${x0 - 30},0 ${x0 - 16},0 ${x0 - 62},220 ${x0 - 76},220" fill="${b.accent}"/>
+  <polygon points="${x0 + 6},0 ${W},0 ${W},220 ${x0 - 40},220" fill="${b.accent}"/>
+  <rect x="0" y="0" width="12" height="220" fill="${b.accent}"/>
+  <rect x="${titleX}" y="${Math.round(cy + main.size * 0.36 + 16)}" width="${Math.round(Math.min(main.width, x0 - 90 - titleX) * 0.55)}" height="8" fill="${b.accent}"/>`;
   } else {
     decoFront = `<rect x="0" y="0" width="16" height="220" fill="${b.accent}"/>
   <rect y="202" width="${W}" height="18" fill="${b.accent}"/>`;
   }
 
-  const titleFill = deco === "box" ? b.bg : b.fg;
-  const subX = W - 44 - badgePad;
+  const titleFill = deco === "box" ? (b.boxText || b.bg) : b.fg;
   let subSvg = "";
   if (L.showSub) {
     if (b.badge) {
@@ -656,7 +674,7 @@ function createBrandBannerSvg(b, W) {
   <rect width="${W}" height="220" fill="${b.bg}"/>
   <rect width="${W}" height="220" fill="url(#sh)"/>
   ${decoFront}
-  <text x="${titleX + boxPad}" y="${Math.round(cy + main.size * 0.36)}" fill="${titleFill}" ${textAttrs} font-size="${main.size}" letter-spacing="2"${main.attrs}>${escapeHtml(b.title)}</text>
+  <text x="${titleX + boxPad}" y="${Math.round(cy + main.size * 0.36)}" fill="${titleFill}" ${textAttrs} font-size="${main.size}" letter-spacing="${spacing}"${main.attrs}>${escapeHtml(b.title)}</text>
   ${subSvg}
 </svg>`);
 }
