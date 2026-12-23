@@ -8,6 +8,19 @@ Die App ist eine **Progressive Web App (PWA)**: Sie lässt sich wie eine normale
 installieren, startet in einem eigenen Fenster und läuft danach komplett **offline**.
 Alle Daten bleiben lokal auf dem Gerät (Browser-Speicher), es wird nichts hochgeladen.
 
+## Oberfläche
+
+Gleicher Aufbau wie Gridfinity Generator, Werkzeug Shadowfoam und EtikettenGenerator:
+
+- Kopfleiste mit Menü (**Speichern**, **Projekte**, **Anleitung**) und ↶ ↷ für Rückgängig und
+  Wiederholen (auch Strg+Z / Strg+Y).
+- Links fünf Schritte als Reiter: Beschriftung, Format, Aussehen, Feinschliff, Druck. Unten
+  „Zurücksetzen“, „‹ Zurück“ und „Weiter ›“.
+- Rechts die Vorschau mit „Drucken / PDF“, Zoom und der Schilder-Liste.
+- Unter **Projekte** liegen die gespeicherten Projekte und die Datensicherung (Backup).
+- Helle Oberfläche mit Roboto (lokal, offline) und orangen Hauptknöpfen. Im dunklen
+  Systemmodus wird sie automatisch dunkel. Die Etiketten selbst sehen unverändert aus.
+
 ## Datenspeicher
 
 - Einstellungen und Projekte liegen im `localStorage`, das hochgeladene Werkzeugbild als
@@ -63,6 +76,7 @@ Die GitHub Actions im Workflow sind auf feste Commit-SHAs festgelegt. Dependabot
 | `index.html` | Oberfläche |
 | `css/app.css` | Gestaltung inkl. Druck-Layout |
 | `js/app.js` | Programmlogik, QR-Encoder, CSV-Import, Speicher |
+| `fonts/` | Roboto (SIL Open Font License, über @fontsource) |
 | `manifest.webmanifest`, `icons/` | App-Name, Symbole, Installationsdaten |
 | `sw.js` | Service Worker (Offline-Betrieb) |
 

@@ -1,5 +1,5 @@
 /* ==========================================================================
-   WerkstattLabelGenerator v3.9.1 — JavaScript Engine mit Skalierungs-Reglern
+   WerkstattLabelGenerator v4.0 — JavaScript Engine mit Skalierungs-Reglern
    ========================================================================== */
 
 // Schutz gegen Einbetten in fremde Seiten (Clickjacking). GitHub Pages kann keinen
@@ -8,17 +8,19 @@
 if (window.top !== window.self) {
   document.body.textContent = "";
   const note = document.createElement("p");
-  note.style.cssText = "font:16px system-ui,sans-serif;padding:24px;color:#e2e8f0;background:#111315;margin:0;min-height:100vh;";
+  note.style.cssText = "font:16px system-ui,sans-serif;padding:24px;color:#000;background:#fdfdfd;margin:0;min-height:100vh;";
   const link = document.createElement("a");
   link.href = window.location.href;
   link.target = "_blank";
   link.rel = "noopener noreferrer";
-  link.style.color = "#facc15";
+  link.style.color = "#b93a18";
   link.textContent = "WerkstattLabel in eigenem Fenster öffnen";
   note.append("Diese App läuft nicht eingebettet in anderen Seiten. ", link);
   document.body.appendChild(note);
   throw new Error("WerkstattLabel: Einbettung in fremde Seite blockiert");
 }
+
+const APP_VERSION = "4.0";
 
 // Obergrenzen für Dateien, damit große Dateien den Browser nicht lahmlegen
 const MAX_CSV_BYTES = 5 * 1024 * 1024;
@@ -45,6 +47,7 @@ let legacyImagePending = ""; // Data-URL aus v3.5 und früher, bis die Übernahm
 let labelDB = [];
 let importedLabels = [];
 let isCsvMode = false;
+let factsReady = false;
 
 // DOM Referenzen
 const manufacturer = document.getElementById("manufacturer");
@@ -96,6 +99,7 @@ const csvImport = document.getElementById("csvImport");
 const importCsvBtn = document.getElementById("importCsvBtn");
 const sampleCsvBtn = document.getElementById("sampleCsvBtn");
 const exitCsvModeBtn = document.getElementById("exitCsvModeBtn");
+const csvBar = document.getElementById("csvBar");
 
 const generateBtn = document.getElementById("generateBtn");
 const saveBtn = document.getElementById("saveBtn");
@@ -134,7 +138,7 @@ function hasKey(obj, key) {
 }
 
 function escapeHtml(str) {
-  return String(str || "")
+  return (str === undefined || str === null ? "" : String(str))
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
@@ -1258,40 +1262,44 @@ function createQR(text) {
 /* ==========================================
    LocalStorage
 ========================================== */
+// Alle Eingaben als einfaches Objekt (für Speichern, Backup und Rückgängig)
+function collectSettings() {
+  return {
+    manufacturer: manufacturer.value,
+    bannerTheme: bannerTheme.value,
+    boxType: boxType.value,
+    customWidth: customWidth.value,
+    customHeight: customHeight.value,
+    customBannerText: customBannerText.value,
+    customBannerSub: customBannerSub.value,
+    customBannerPalette: customBannerPalette.value,
+    customBannerStyle: customBannerStyle.value,
+    bannerFitMode: bannerFitMode.value,
+    bannerHeightRange: bannerHeightRange.value,
+    bannerPosYRange: bannerPosYRange.value,
+    imageFitMode: imageFitMode.value,
+    imageAlign: imageAlign.value,
+    imageWidthRange: imageWidthRange.value,
+    showPhoto: togglePhoto.checked,
+    showItems: toggleItems.checked,
+    showQr: toggleQr.checked,
+    cutMarks: toggleCutMarks.checked,
+    showDims: toggleDims.checked,
+    printMode: printMode.value,
+    title: title.value,
+    inventory: inventory.value,
+    category: category.value,
+    items: items.value,
+    qrText: qrText.value,
+    count: count.value,
+    // Bilder liegen in IndexedDB; das eigene Banner wird aus diesen Angaben neu erzeugt
+    customBannerSpec: customBannerSpec
+  };
+}
+
 function saveSettings() {
-  let settings = null;
   try {
-    settings = {
-      manufacturer: manufacturer.value,
-      bannerTheme: bannerTheme.value,
-      boxType: boxType.value,
-      customWidth: customWidth.value,
-      customHeight: customHeight.value,
-      customBannerText: customBannerText.value,
-      customBannerSub: customBannerSub.value,
-      customBannerPalette: customBannerPalette.value,
-      customBannerStyle: customBannerStyle.value,
-      bannerFitMode: bannerFitMode.value,
-      bannerHeightRange: bannerHeightRange.value,
-      bannerPosYRange: bannerPosYRange.value,
-      imageFitMode: imageFitMode.value,
-      imageAlign: imageAlign.value,
-      imageWidthRange: imageWidthRange.value,
-      showPhoto: togglePhoto.checked,
-      showItems: toggleItems.checked,
-      showQr: toggleQr.checked,
-      cutMarks: toggleCutMarks.checked,
-      showDims: toggleDims.checked,
-      printMode: printMode.value,
-      title: title.value,
-      inventory: inventory.value,
-      category: category.value,
-      items: items.value,
-      qrText: qrText.value,
-      count: count.value,
-      // Bilder liegen in IndexedDB; das eigene Banner wird aus diesen Angaben neu erzeugt
-      customBannerSpec: customBannerSpec
-    };
+    const settings = collectSettings();
     // Altes Bild (v3.5 und früher) behalten, bis es sicher in IndexedDB liegt
     if (legacyImagePending) settings.uploadedImage = legacyImagePending;
     localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
@@ -1304,61 +1312,79 @@ function saveSettings() {
   }
 }
 
+// Auswahl nur setzen, wenn es den Wert als Option gibt (sonst bliebe die Liste leer)
+function setSelect(el, value) {
+  if (typeof value !== "string") return;
+  if ([...el.options].some((o) => o.value === value)) el.value = value;
+}
+function setRange(el, out, value) {
+  if (value === undefined || value === null || value === "") return;
+  el.value = String(value);
+  out.textContent = el.value; // vom Regler begrenzter Wert
+}
+function setText(el, value) {
+  if (typeof value === "string") el.value = value;
+}
+// Text aus Projekt/Backup: Zahlen zulassen, alles andere (Objekte, Listen) verwerfen
+function toText(value) {
+  return typeof value === "string" || typeof value === "number" ? String(value) : "";
+}
+function setFormat(key, w, h) {
+  if (key === "metabo") key = "metabox"; // Altlast aus v3.2
+  if (!hasKey(formats, key)) return;
+  boxType.value = key;
+  const nw = parseFloat(w);
+  const nh = parseFloat(h);
+  customWidth.value = Number.isFinite(nw) && nw > 0 ? nw : formats[key].widthMm;
+  customHeight.value = Number.isFinite(nh) && nh > 0 ? nh : formats[key].heightMm;
+}
+
+function applySettings(data) {
+  if (!data || typeof data !== "object") return;
+  setSelect(manufacturer, data.manufacturer);
+  setSelect(bannerTheme, data.bannerTheme);
+  setFormat(data.boxType, data.customWidth, data.customHeight);
+  setText(customBannerText, data.customBannerText);
+  setText(customBannerSub, data.customBannerSub);
+  setSelect(customBannerPalette, data.customBannerPalette);
+  setSelect(customBannerStyle, data.customBannerStyle);
+
+  setSelect(bannerFitMode, data.bannerFitMode);
+  setRange(bannerHeightRange, bannerHeightVal, data.bannerHeightRange);
+  setRange(bannerPosYRange, bannerPosYVal, data.bannerPosYRange);
+  setSelect(imageFitMode, data.imageFitMode);
+  setSelect(imageAlign, data.imageAlign);
+  setRange(imageWidthRange, imageWidthVal, data.imageWidthRange);
+
+  if (typeof data.showPhoto === "boolean") togglePhoto.checked = data.showPhoto;
+  if (typeof data.showItems === "boolean") toggleItems.checked = data.showItems;
+  if (typeof data.showQr === "boolean") toggleQr.checked = data.showQr;
+  if (typeof data.cutMarks === "boolean") toggleCutMarks.checked = data.cutMarks;
+  if (typeof data.showDims === "boolean") toggleDims.checked = data.showDims;
+  setSelect(printMode, data.printMode);
+
+  setText(title, data.title);
+  setText(inventory, data.inventory);
+  if (typeof data.category === "string") setCategory(data.category);
+  // bannerUrl/photoUrl aus älteren Versionen werden ignoriert: externe Bilder sind gesperrt
+  setText(items, data.items);
+  setText(qrText, data.qrText);
+  if (data.count !== undefined && data.count !== null && data.count !== "") count.value = String(data.count);
+
+  customBannerSpec = cleanBannerSpec(data.customBannerSpec);
+  customBannerDataUrl = customBannerSpec ? generateCustomBannerSvg(customBannerSpec) : "";
+  manufacturers.custom.banner = customBannerDataUrl;
+}
+
 function loadSettings() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return;
     const data = JSON.parse(raw);
     if (!data || typeof data !== "object") return;
-
-    if (hasKey(manufacturers, data.manufacturer)) manufacturer.value = data.manufacturer;
-    if (hasKey(bannerThemes, data.bannerTheme)) bannerTheme.value = data.bannerTheme;
-    if (data.boxType === "metabo") data.boxType = "metabox"; // Altlast aus v3.2
-    if (hasKey(formats, data.boxType)) {
-      boxType.value = data.boxType;
-      customWidth.value = data.customWidth || formats[data.boxType].widthMm;
-      customHeight.value = data.customHeight || formats[data.boxType].heightMm;
-    }
-    if (data.customBannerText) customBannerText.value = data.customBannerText;
-    if (data.customBannerSub) customBannerSub.value = data.customBannerSub;
-    if (data.customBannerPalette) customBannerPalette.value = data.customBannerPalette;
-    if (data.customBannerStyle) customBannerStyle.value = data.customBannerStyle;
-
-    if (data.bannerFitMode) bannerFitMode.value = data.bannerFitMode;
-    if (data.bannerHeightRange) {
-      bannerHeightRange.value = data.bannerHeightRange;
-      bannerHeightVal.textContent = bannerHeightRange.value;
-    }
-    if (data.bannerPosYRange) {
-      bannerPosYRange.value = data.bannerPosYRange;
-      bannerPosYVal.textContent = bannerPosYRange.value;
-    }
-    if (data.imageFitMode) imageFitMode.value = data.imageFitMode;
-    if (data.imageAlign) imageAlign.value = data.imageAlign;
-    if (data.imageWidthRange) {
-      imageWidthRange.value = data.imageWidthRange;
-      imageWidthVal.textContent = imageWidthRange.value;
-    }
-
-    if (typeof data.showPhoto === "boolean") togglePhoto.checked = data.showPhoto;
-    if (typeof data.showItems === "boolean") toggleItems.checked = data.showItems;
-    if (typeof data.showQr === "boolean") toggleQr.checked = data.showQr;
-    if (typeof data.cutMarks === "boolean") toggleCutMarks.checked = data.cutMarks;
-    if (typeof data.showDims === "boolean") toggleDims.checked = data.showDims;
-    if (data.printMode && ["auto", "a4p", "a4l", "label"].includes(data.printMode)) printMode.value = data.printMode;
-
-    if (typeof data.title === "string") title.value = data.title;
-    if (typeof data.inventory === "string") inventory.value = data.inventory;
-    if (typeof data.category === "string") setCategory(data.category);
-    // bannerUrl/photoUrl aus älteren Versionen werden ignoriert: externe Bilder sind gesperrt
-    if (typeof data.items === "string") items.value = data.items;
-    if (typeof data.qrText === "string") qrText.value = data.qrText;
-    if (data.count) count.value = data.count;
+    applySettings(data);
     // Bild aus v3.5 und früher (Data-URL in localStorage) wird von loadStoredImages() nach IndexedDB übernommen
     legacyImagePending = isDataImage(data.uploadedImage) ? data.uploadedImage : "";
-    customBannerSpec = cleanBannerSpec(data.customBannerSpec);
-    customBannerDataUrl = customBannerSpec ? generateCustomBannerSvg(customBannerSpec) : "";
-    manufacturers.custom.banner = customBannerDataUrl;
   } catch (e) {
     console.warn("Load settings error:", e);
   }
@@ -1646,17 +1672,18 @@ function renderLabelsAndTable(sourceList) {
     const mConfig = hasKey(manufacturers, mKeyRow) ? manufacturers[mKeyRow] : manufacturers.neutral;
     const tr = document.createElement("tr");
     tr.innerHTML = `
-      <td style="font-family:monospace;font-weight:700;color:var(--accent);">${escapeHtml(itemData.inventory)}</td>
-      <td style="font-weight:700;">${escapeHtml(itemData.title)}</td>
+      <td class="mono">${escapeHtml(itemData.inventory)}</td>
+      <td>${escapeHtml(itemData.title)}</td>
       <td>${escapeHtml(itemData.category)}</td>
       <td>${escapeHtml(mConfig.name)}</td>
-      <td style="font-family:monospace;font-size:11px;color:#94a3b8;">${dim.widthMm}×${dim.heightMm} mm</td>
+      <td class="dim">${dim.widthMm}×${dim.heightMm} mm</td>
     `;
     inventoryBody.appendChild(tr);
   });
 
   fitTitles();
   applyZoom();
+  updateFacts();
   if (qrErrorCount > 0) {
     showToast(`${qrErrorCount} QR-Code(s) zu lang (max. ${QR.maxBytes(QR.MAX_VERSION)} Zeichen) – rotes Kreuz statt Code.`, "error");
   }
@@ -1664,8 +1691,8 @@ function renderLabelsAndTable(sourceList) {
 
 function generateLabels() {
   isCsvMode = false;
-  exitCsvModeBtn.style.display = "none";
-  previewModeInfo.textContent = "Live-Vorschau (Original-Proportionen)";
+  csvBar.hidden = true;
+  previewModeInfo.textContent = "Einzel-Editor";
 
   const amount = Math.min(200, Math.max(1, parseInt(count.value, 10) || 1));
   const baseInv = inventory.value || "SYS-001";
@@ -1707,8 +1734,8 @@ function generateImportedLabels() {
   if (!importedLabels.length) return;
   isCsvMode = true;
   csvHintShown = false;
-  exitCsvModeBtn.style.display = "block";
-  previewModeInfo.textContent = `CSV-Stapelmodus (${importedLabels.length} Datensätze)`;
+  csvBar.hidden = false;
+  previewModeInfo.textContent = `CSV-Stapel (${importedLabels.length} Datensätze)`;
   labelDB = importedLabels.slice();
   renderLabelsAndTable(labelDB);
 }
@@ -1898,6 +1925,8 @@ sampleCsvBtn.addEventListener("click", function () {
 
 exitCsvModeBtn.addEventListener("click", function () {
   csvImport.value = "";
+  document.getElementById("csvFileName").textContent = "";
+  importCsvBtn.hidden = true;
   importedLabels = [];
   generateLabels();
   showToast("Zurück zum Einzel-Editor.", "info");
@@ -1909,10 +1938,11 @@ exitCsvModeBtn.addEventListener("click", function () {
 function renderSavedProjects() {
   const projects = readProjects();
   savedProjectsCount.textContent = projects.length;
+  if (typeof updateFacts === "function" && factsReady) updateFacts();
   savedProjectsBody.innerHTML = "";
 
   if (projects.length === 0) {
-    savedProjectsBody.innerHTML = `<tr><td colspan="4" style="color:#64748b;text-align:center;padding:16px;">Noch keine Projekte gespeichert.</td></tr>`;
+    savedProjectsBody.innerHTML = `<tr><td colspan="4" class="empty">Noch keine Projekte gespeichert. Oben auf „Speichern“ tippen, um das aktuelle Etikett abzulegen.</td></tr>`;
     return;
   }
 
@@ -1920,12 +1950,12 @@ function renderSavedProjects() {
     const tr = document.createElement("tr");
     const dimText = p.customWidth && p.customHeight ? `${p.customWidth}×${p.customHeight} mm` : (p.boxType || "systainerM");
     tr.innerHTML = `
-      <td style="font-family:monospace;font-weight:700;color:var(--accent);">${escapeHtml(p.inventory)}</td>
-      <td style="font-weight:700;">${escapeHtml(p.title)}</td>
-      <td style="font-size:11px;color:#94a3b8;">${escapeHtml(dimText)}</td>
-      <td style="text-align:right;white-space:nowrap;">
-        <button type="button" class="btn-load-sm" data-load="${idx}">Laden</button>
-        <button type="button" class="btn-danger-sm" data-del="${idx}">✕</button>
+      <td class="mono">${escapeHtml(p.inventory)}</td>
+      <td>${escapeHtml(p.title)}</td>
+      <td class="dim">${escapeHtml(dimText)}</td>
+      <td class="r">
+        <button type="button" data-load="${idx}">Laden</button>
+        <button type="button" class="del" data-del="${idx}" aria-label="Projekt löschen">✕</button>
       </td>
     `;
     savedProjectsBody.appendChild(tr);
@@ -1938,20 +1968,19 @@ function renderSavedProjects() {
       const p = list[idx];
       if (!p) return;
 
-      title.value = p.title || "";
-      inventory.value = p.inventory || "";
-      setCategory(p.category || "Elektro");
+      title.value = toText(p.title);
+      inventory.value = toText(p.inventory);
+      setCategory(toText(p.category) || "Elektro");
       if (hasKey(manufacturers, p.manufacturer)) manufacturer.value = p.manufacturer;
       if (hasKey(bannerThemes, p.bannerTheme)) bannerTheme.value = p.bannerTheme;
-      if (p.boxType === "metabo") p.boxType = "metabox";
-      if (hasKey(formats, p.boxType)) boxType.value = p.boxType;
-      if (p.customWidth) customWidth.value = p.customWidth;
-      if (p.customHeight) customHeight.value = p.customHeight;
-      items.value = p.items || "";
-      qrText.value = p.qrText || p.inventory || "";
+      setFormat(p.boxType, p.customWidth, p.customHeight);
+      items.value = toText(p.items);
+      qrText.value = toText(p.qrText) || toText(p.inventory);
 
       generateLabels();
-      showToast(`Projekt „${p.title}“ geladen.`, "success");
+      recordHistory();
+      projDlg.close();
+      showToast(`Projekt „${toText(p.title) || "Unbenannt"}“ geladen.`, "success");
     });
   });
 
@@ -1960,11 +1989,11 @@ function renderSavedProjects() {
       const idx = parseInt(this.getAttribute("data-del"), 10);
       const list = readProjects();
       if (!list[idx]) return;
-      if (!confirm(`Projekt „${list[idx].title || "Unbenannt"}“ wirklich löschen?`)) return;
+      if (!confirm(`Projekt „${toText(list[idx].title) || "Unbenannt"}“ wirklich löschen?`)) return;
       const removed = list.splice(idx, 1);
       localStorage.setItem(PROJECTS_KEY, JSON.stringify(list));
       renderSavedProjects();
-      if (removed[0]) showToast(`Projekt „${removed[0].title}“ gelöscht.`, "info");
+      if (removed[0]) showToast(`Projekt „${toText(removed[0].title) || "Unbenannt"}“ gelöscht.`, "info");
     });
   });
 }
@@ -2024,7 +2053,7 @@ exportBtn.addEventListener("click", async function () {
     settings.uploadedImage = legacyImagePending;
   }
   const backup = {
-    version: "3.9",
+    version: APP_VERSION,
     exportedAt: new Date().toISOString(),
     settings: settings,
     projects: readProjects()
@@ -2079,7 +2108,7 @@ backupFileInput.addEventListener("change", function (e) {
     const parts = [];
     if (hasProjects) parts.push(`${currentCount} gespeicherte Projekt(e) werden durch ${newProjects.length} Projekt(e) aus dem Backup ersetzt.`);
     if (hasSettings) parts.push("Die aktuellen Einstellungen, das Bild und das Etikett im Editor werden überschrieben.");
-    if (!confirm("Backup wiederherstellen?\n\n" + parts.join("\n") + "\n\nTipp: Vorher mit „Backup exportieren“ sichern.")) return;
+    if (!confirm("Backup wiederherstellen?\n\n" + parts.join("\n") + "\n\nTipp: Vorher mit „Backup speichern“ sichern.")) return;
 
     // 3. Alles oder nichts schreiben: bei vollem Speicher den alten Stand zurückholen
     const oldSettings = localStorage.getItem(STORAGE_KEY);
@@ -2117,6 +2146,7 @@ backupFileInput.addEventListener("change", function (e) {
       }
       renderSavedProjects();
       generateLabels();
+      recordHistory();
       showToast("Backup wiederhergestellt!", "success");
     } catch (err) {
       console.warn("Backup-Import:", err);
@@ -2321,6 +2351,17 @@ document.querySelectorAll(".quick-size-btn").forEach((btn) => {
   });
 });
 
+// QR-Inhalt folgt der Inventarnummer, solange er gleich war (oder leer ist)
+let inventoryAtFocus = null;
+inventory.addEventListener("focus", () => { inventoryAtFocus = inventory.value; });
+inventory.addEventListener("input", () => {
+  const before = inventoryAtFocus === null ? qrText.value : inventoryAtFocus;
+  if (qrText.value === "" || qrText.value === before) {
+    qrText.value = inventory.value;
+    inventoryAtFocus = inventory.value;
+  }
+});
+
 const generateLabelsSoon = debounce(function () {
   if (!isCsvMode) generateLabels();
 }, 150);
@@ -2401,6 +2442,7 @@ window.addEventListener("load", function () {
   loadSettings();
   renderSavedProjects();
   generateLabels();
+  recordHistory(); // Ausgangspunkt für Rückgängig
   // Bild kommt asynchron aus IndexedDB (bzw. wird aus v3.4 übernommen), danach neu zeichnen
   loadStoredImages(legacyImagePending).then((changed) => {
     if (!changed) return;
@@ -2410,7 +2452,7 @@ window.addEventListener("load", function () {
 });
 
 /* ==========================================
-   Oberfläche: einklappbare Abschnitte & Vorschau-Zoom
+   Oberfläche: Schritte, Projekte, Rückgängig & Vorschau-Zoom
 ========================================== */
 const UI_KEY = "WerkstattLabel_UI";
 function readUiState() {
@@ -2429,18 +2471,6 @@ function writeUiState(patch) {
   }
 }
 
-(function initSections() {
-  const st = readUiState().sections || {};
-  document.querySelectorAll("details.section[id]").forEach((d) => {
-    if (typeof st[d.id] === "boolean") d.open = st[d.id];
-    d.addEventListener("toggle", () => {
-      const cur = readUiState().sections || {};
-      cur[d.id] = d.open;
-      writeUiState({ sections: cur });
-    });
-  });
-})();
-
 const sheetViewport = document.getElementById("sheetViewport");
 const zoomInfo = document.getElementById("zoomInfo");
 const zoomBtns = document.querySelectorAll(".zoom-btn");
@@ -2449,7 +2479,7 @@ let zoomMode = readUiState().zoom === "1" ? "1" : "fit";
 // Etiketten bei "Einpassen" so verkleinern, dass sie in die Vorschau passen (Druck bleibt 1:1)
 function applyZoom() {
   if (!sheetViewport) return;
-  zoomBtns.forEach((b) => b.classList.toggle("active", b.dataset.zoom === zoomMode));
+  zoomBtns.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.zoom === zoomMode)));
   sheet.style.transform = "";
   sheet.style.width = "";
   sheetViewport.style.height = "";
@@ -2480,10 +2510,194 @@ zoomBtns.forEach((b) =>
 window.addEventListener("resize", debounce(applyZoom, 100));
 window.addEventListener("afterprint", applyZoom);
 
+/* ---------- Schritte (Reiter + Zurück/Weiter) ---------- */
+const stepTabs = [...document.querySelectorAll("#tabs [data-step]")];
+const stepPanels = [...document.querySelectorAll("#panel section[data-step]")];
+const STEP_COUNT = stepPanels.length;
+const prevBtn = document.getElementById("prev");
+const nextBtn = document.getElementById("next");
+const stepInfo = document.getElementById("stepinfo");
+const panelEl = document.getElementById("panel");
+let currentStep = 1;
+
+function showStep(n, focusTab) {
+  n = Math.min(STEP_COUNT, Math.max(1, parseInt(n, 10) || 1));
+  currentStep = n;
+  stepPanels.forEach((sec) => { sec.hidden = Number(sec.dataset.step) !== n; });
+  stepTabs.forEach((t) => {
+    if (Number(t.dataset.step) === n) t.setAttribute("aria-current", "step");
+    else t.removeAttribute("aria-current");
+  });
+  prevBtn.disabled = n === 1;
+  nextBtn.hidden = n === STEP_COUNT;
+  const nextName = n < STEP_COUNT ? stepTabs[n].textContent.trim() : "";
+  nextBtn.textContent = nextName ? `Weiter: ${nextName} ›` : "Weiter ›";
+  stepInfo.textContent = `Schritt ${n} von ${STEP_COUNT}`;
+  panelEl.scrollTop = 0;
+  if (focusTab) stepTabs[n - 1].focus();
+  writeUiState({ step: n });
+}
+stepTabs.forEach((t) => t.addEventListener("click", () => showStep(t.dataset.step)));
+prevBtn.addEventListener("click", () => showStep(currentStep - 1));
+nextBtn.addEventListener("click", () => showStep(currentStep + 1));
+// Pfeiltasten in der Reiterleiste
+document.getElementById("tabs").addEventListener("keydown", (e) => {
+  if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+  e.preventDefault();
+  showStep(currentStep + (e.key === "ArrowRight" ? 1 : -1), true);
+});
+showStep(readUiState().step || 1);
+
+/* ---------- Menü: Anleitung, Projekte ---------- */
+document.getElementById("helpBtn").addEventListener("click", () => {
+  document.getElementById("more-info").scrollIntoView({ behavior: "smooth" });
+});
+const projDlg = document.getElementById("projDlg");
+document.getElementById("projectsBtn").addEventListener("click", () => {
+  renderSavedProjects();
+  if (typeof projDlg.showModal === "function") projDlg.showModal();
+  else projDlg.setAttribute("open", "");
+});
+document.getElementById("projClose").addEventListener("click", () => projDlg.close());
+// Klick neben den Dialog schließt ihn
+projDlg.addEventListener("click", (e) => {
+  if (e.target === projDlg) projDlg.close();
+});
+
+/* ---------- Angezeigter Dateiname der CSV ---------- */
+const csvFileName = document.getElementById("csvFileName");
+csvImport.addEventListener("change", () => {
+  const f = csvImport.files && csvImport.files[0];
+  csvFileName.textContent = f ? `Gewählt: ${f.name}` : "";
+  importCsvBtn.hidden = !f;
+});
+
+/* ---------- Infos unter der Anleitung ---------- */
+const factsEl = document.getElementById("facts");
+factsReady = true;
+function updateFacts() {
+  if (!factsEl) return;
+  const dim = getActiveFormatDimensions();
+  const mKey = hasKey(manufacturers, manufacturer.value) ? manufacturer.value : "neutral";
+  const themeKey = hasKey(bannerThemes, bannerTheme.value) ? bannerTheme.value : "holz";
+  const rows = [
+    ["Format", dim.label],
+    ["Größe", `${dim.widthMm} × ${dim.heightMm} mm`],
+    ["Etiketten", String(labelDB.length)],
+    ["Hersteller", manufacturers[mKey].name],
+    ["Banner", mKey === "custom" ? "Eigenes Banner" : bannerThemes[themeKey].name],
+    ["Gespeicherte Projekte", String(readProjects().length)],
+    ["Version", APP_VERSION]
+  ];
+  factsEl.replaceChildren(...rows.flatMap(([k, v]) => {
+    const dt = document.createElement("dt");
+    dt.textContent = k;
+    const dd = document.createElement("dd");
+    dd.textContent = v;
+    return [dt, dd];
+  }));
+}
+
+/* ---------- Rückgängig / Wiederholen ---------- */
+const HISTORY_MAX = 80;
+const undoStack = [];
+const redoStack = [];
+let historyCurrent = null;
+const undoBtn = document.getElementById("undo");
+const redoBtn = document.getElementById("redo");
+
+function historySnapshot() {
+  return JSON.stringify(collectSettings());
+}
+function updateHistButtons() {
+  undoBtn.disabled = undoStack.length === 0;
+  redoBtn.disabled = redoStack.length === 0;
+}
+function recordHistory() {
+  const snap = historySnapshot();
+  if (snap === historyCurrent) return;
+  if (historyCurrent !== null) {
+    undoStack.push(historyCurrent);
+    if (undoStack.length > HISTORY_MAX) undoStack.shift();
+  }
+  redoStack.length = 0;
+  historyCurrent = snap;
+  updateHistButtons();
+}
+function restoreHistory(snap) {
+  applySettings(JSON.parse(snap));
+  historyCurrent = snap;
+  if (isCsvMode) renderLabelsAndTable(labelDB);
+  else generateLabels();
+  saveSettings();
+  updateHistButtons();
+}
+function undoHistory() {
+  recordHistoryNow();
+  if (!undoStack.length) return;
+  redoStack.push(historyCurrent);
+  restoreHistory(undoStack.pop());
+}
+function redoHistory() {
+  if (!redoStack.length) return;
+  undoStack.push(historyCurrent);
+  restoreHistory(redoStack.pop());
+}
+// Tippen wird zu einem Schritt zusammengefasst, Klicks und Auswahl zählen sofort
+const recordHistorySoon = debounce(recordHistory, 700);
+function recordHistoryNow() {
+  recordHistory();
+}
+panelEl.addEventListener("input", (e) => {
+  if (e.target.type !== "file") recordHistorySoon();
+});
+panelEl.addEventListener("change", (e) => {
+  if (e.target.type !== "file") recordHistory();
+});
+// Buttons (Schnellwahl, eigenes Banner, Bild entfernen) ändern Werte per Skript
+panelEl.addEventListener("click", (e) => {
+  if (e.target.closest("button")) setTimeout(recordHistory, 0);
+});
+undoBtn.addEventListener("click", undoHistory);
+redoBtn.addEventListener("click", redoHistory);
+document.addEventListener("keydown", (e) => {
+  // In Textfeldern bleibt das normale Rückgängig des Browsers
+  if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+  const t = e.target;
+  if (t && (t.matches("input[type=text], input[type=number], textarea") || t.isContentEditable)) return;
+  const k = e.key.toLowerCase();
+  if (k === "z" && !e.shiftKey) {
+    e.preventDefault();
+    undoHistory();
+  } else if (k === "y" || (k === "z" && e.shiftKey)) {
+    e.preventDefault();
+    redoHistory();
+  }
+});
+
+/* ---------- Zurücksetzen (lässt sich rückgängig machen) ---------- */
+// Grundeinstellung = Werte aus dem HTML, bevor gespeicherte Einstellungen geladen werden
+const DEFAULT_SETTINGS = historySnapshot();
+document.getElementById("reset").addEventListener("click", () => {
+  recordHistory();
+  applySettings(JSON.parse(DEFAULT_SETTINGS));
+  if (isCsvMode) {
+    csvImport.value = "";
+    csvFileName.textContent = "";
+    importedLabels = [];
+  }
+  generateLabels();
+  recordHistory();
+  showToast("Eingaben zurückgesetzt. Mit ↶ holst du sie zurück.", "info");
+});
+
 /* ==========================================
    App-Funktionen: Drucken-Button, Installation, Offline (Service Worker)
 ========================================== */
-document.getElementById("headerPrintBtn").addEventListener("click", () => window.print());
+document.getElementById("headerPrintBtn").addEventListener("click", () => {
+  applyPrintPage(true);
+  window.print();
+});
 
 let deferredInstallPrompt = null;
 const installBtn = document.getElementById("installBtn");
