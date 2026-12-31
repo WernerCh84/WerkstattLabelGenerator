@@ -18,8 +18,12 @@ Gleicher Aufbau wie Gridfinity Generator, Werkzeug Shadowfoam und EtikettenGener
   „Zurücksetzen“, „‹ Zurück“ und „Weiter ›“.
 - Rechts die Vorschau mit „Drucken / PDF“, Zoom und der Schilder-Liste.
 - Unter **Projekte** liegen die gespeicherten Projekte und die Datensicherung (Backup).
-- Helle Oberfläche mit Roboto (lokal, offline) und orangen Hauptknöpfen. Im dunklen
-  Systemmodus wird sie automatisch dunkel. Die Etiketten selbst sehen unverändert aus.
+- Look von **CW Manufaktur** (wie der Bildkatalog): dunkles Blaupausen-Raster, CW-Logo in der
+  Kopfleiste, blaue Leuchtlinie, Titelkarte mit dem Manufaktur-Bild und leuchtenden Eck-Winkeln.
+  Akzentfarbe ist das CW-Blau (Orange steht für 3D-Druck, Rot für Laser).
+- Standard ist dunkel; der Knopf ◐ rechts oben schaltet auf hell, die Wahl bleibt gespeichert.
+- Schriften lokal und offline: Roboto für Text, Montserrat für Überschriften.
+  Die gedruckten Etiketten sehen unverändert aus.
 
 ## Datenspeicher
 
@@ -76,8 +80,9 @@ Die GitHub Actions im Workflow sind auf feste Commit-SHAs festgelegt. Dependabot
 | `index.html` | Oberfläche |
 | `css/app.css` | Gestaltung inkl. Druck-Layout |
 | `js/app.js` | Programmlogik, QR-Encoder, CSV-Import, Speicher |
-| `fonts/` | Roboto (SIL Open Font License, über @fontsource) |
-| `manifest.webmanifest`, `icons/` | App-Name, Symbole, Installationsdaten |
+| `js/theme.js` | Hell/Dunkel-Umschalter (läuft vor dem ersten Zeichnen) |
+| `fonts/` | Roboto und Montserrat (SIL Open Font License, über @fontsource) |
+| `manifest.webmanifest`, `icons/` | App-Name, Symbole, CW-Logo und Titelbild, Installationsdaten |
 | `sw.js` | Service Worker (Offline-Betrieb) |
 
 ## Banner und Marken

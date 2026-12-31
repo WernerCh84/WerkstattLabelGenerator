@@ -7,15 +7,19 @@ const APP_SHELL = [
   "./index.html",
   "./css/app.css",
   "./js/app.js",
+  "./js/theme.js",
   "./manifest.webmanifest",
-  "./icons/icon.svg",
+  "./icons/cw-logo.png",
+  "./icons/cw-hero.webp",
+  "./icons/favicon-32.png",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
   "./icons/icon-maskable-512.png",
   "./icons/apple-touch-icon.png",
   "./fonts/roboto-latin-400-normal.woff2",
   "./fonts/roboto-latin-500-normal.woff2",
-  "./fonts/roboto-latin-700-normal.woff2"
+  "./fonts/roboto-latin-700-normal.woff2",
+  "./fonts/montserrat-latin-800-normal.woff2"
 ];
 
 self.addEventListener("install", (event) => {
