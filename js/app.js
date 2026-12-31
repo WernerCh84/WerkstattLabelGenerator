@@ -20,7 +20,7 @@ if (window.top !== window.self) {
   throw new Error("WerkstattLabel: Einbettung in fremde Seite blockiert");
 }
 
-const APP_VERSION = "4.0";
+const APP_VERSION = "4.1";
 
 // Obergrenzen für Dateien, damit große Dateien den Browser nicht lahmlegen
 const MAX_CSV_BYTES = 5 * 1024 * 1024;
