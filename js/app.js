@@ -20,7 +20,7 @@ if (window.top !== window.self) {
   throw new Error("WerkstattLabel: Einbettung in fremde Seite blockiert");
 }
 
-const APP_VERSION = "4.1";
+const APP_VERSION = "4.2";
 
 // Obergrenzen für Dateien, damit große Dateien den Browser nicht lahmlegen
 const MAX_CSV_BYTES = 5 * 1024 * 1024;
@@ -474,7 +474,10 @@ applyCustomBannerBtn.addEventListener("click", function() {
 const bannerThemes = {
   holz:      { name: "Holz (Werkbank Eiche)",      color: "#7a4a1f", css: "theme-holz" },
   anthrazit: { name: "Anthrazit",                 color: "#2b2f36", css: "theme-anthrazit" },
-  marke:     { name: "Marken-Stil (Herstellerfarben)", color: "#334155", css: "theme-marke" }
+  marke:     { name: "Marken-Stil (Herstellerfarben)", color: "#334155", css: "theme-marke" },
+  cw:        { name: "CW Manufaktur (Blau)",           color: "#1a83bd", css: "theme-cw",       cw: "manufaktur" },
+  "cw-druck": { name: "CW 3D Druck Werkstatt (Orange)", color: "#c24c08", css: "theme-cw-druck", cw: "druck" },
+  "cw-laser": { name: "CW Laser Werkstatt (Rot)",       color: "#bd211a", css: "theme-cw-laser", cw: "laser" }
 };
 
 function bannerSeed(text) {
@@ -683,6 +686,71 @@ function createBrandBannerSvg(b, W) {
 </svg>`);
 }
 
+// CW-Look: dunkles Raster, CW-Logo und Leuchtlinie wie in den Apps der CW Manufaktur.
+// Logos, Schrift und Buchstabenbreiten stehen in js/cw-marke.js. Das „CW“ vor „MANUFAKTUR“ liefert das Logo.
+const cwStyles = {
+  manufaktur: { title: "MANUFAKTUR",         sub: "3D-DRUCK · LASERN · HOLZBAU", acc: "#38b6ec", text: "#5cc6f2" },
+  druck:      { title: "3D DRUCK WERKSTATT", sub: "INVENTAR & LAGER",            acc: "#ff7a1a", text: "#ff9d57" },
+  laser:      { title: "LASER WERKSTATT",    sub: "INVENTAR & LAGER",            acc: "#ff3b30", text: "#ff8379" }
+};
+const cwCharWidth = new Map();
+CW_MARKE.breiten.forEach(([w, chars]) => Array.from(chars).forEach((c) => cwCharWidth.set(c, w / 100)));
+
+// Mittlere Zeichenbreite eines Textes in der Überschrift-Schrift
+function cwCharFactor(text) {
+  let sum = 0;
+  for (let i = 0; i < text.length; i++) sum += cwCharWidth.get(text[i]) || 0.85;
+  return text.length ? sum / text.length : 0.75;
+}
+
+// Ohne titleText entsteht das Banner der eigenen Werkstatt
+function createCwBannerSvg(area, titleText, subText, W) {
+  W = Math.round(W || 1200);
+  const c = cwStyles[area];
+  const own = !titleText;
+  const logo = CW_MARKE.logos[area];
+  const title = String(own ? c.title : titleText).trim().toUpperCase();
+  const subline = String(own ? c.sub : subText).trim().toUpperCase();
+  const cy = 103;
+  const logoH = 176;
+  const logoW = Math.round((logoH * logo.w) / logo.h);
+  // Auf sehr schmalen Bannern ist nur für eines Platz: den Namen oder bei der eigenen Werkstatt das Logo
+  const narrow = W < 760;
+  const showLogo = own || !narrow;
+  const logoX = narrow ? Math.round((W - logoW) / 2) : 36;
+  const corners = W >= 1100;
+  const titleX = narrow ? 36 : 36 + logoW + 44;
+  const end = corners ? W - 92 : W - 36;
+  const L = layoutBannerTexts(W, end - titleX,
+    { text: title, size: 112, spacing: 1, cf: cwCharFactor(title) },
+    { text: subline, size: 42, spacing: 4, cf: cwCharFactor(subline), gap: 80 });
+  // Wie in der Titelkarte der Apps: bei mehreren Wörtern ist das erste farbig
+  const cut = title.indexOf(" ");
+  const titleSvg = cut > 0
+    ? `<tspan fill="${c.text}">${escapeHtml(title.slice(0, cut))}</tspan>${escapeHtml(title.slice(cut))}`
+    : escapeHtml(title);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} 220" width="${W}" height="220">
+  <defs>
+    <style>@font-face{font-family:"CW";font-weight:800;src:url(${CW_MARKE.font}) format("woff2")}text{font-family:"CW","Arial Black",Arial,sans-serif;font-weight:800}</style>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d2833"/><stop offset="1" stop-color="#10161c"/></linearGradient>
+    <pattern id="gr" width="44" height="44" patternUnits="userSpaceOnUse"><path d="M44 0H0V44" fill="none" stroke="#fff" stroke-width="2" stroke-opacity="0.07"/></pattern>
+    <radialGradient id="gl"><stop offset="0" stop-color="${c.acc}" stop-opacity="0.34"/><stop offset="1" stop-color="${c.acc}" stop-opacity="0"/></radialGradient>
+    <linearGradient id="ln" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c.acc}" stop-opacity="0"/><stop offset="1" stop-color="${c.acc}" stop-opacity="0.5"/></linearGradient>
+  </defs>
+  <rect width="${W}" height="220" fill="url(#bg)"/>
+  <rect width="${W}" height="220" fill="url(#gr)"/>
+  ${showLogo ? `<ellipse cx="${logoX + logoW / 2}" cy="${cy}" rx="${Math.round(logoW * 0.85)}" ry="150" fill="url(#gl)"/>
+  <image x="${logoX}" y="${cy - logoH / 2}" width="${logoW}" height="${logoH}" href="${logo.src}"/>` : ""}
+  ${narrow && own ? "" : `<text x="${titleX}" y="${Math.round(cy + L.main.size * 0.35)}" fill="#f4f8fb" font-size="${L.main.size}" letter-spacing="1"${L.main.attrs}>${titleSvg}</text>`}
+  ${L.showSub && !narrow ? `<text x="${end}" y="${Math.round(cy + L.sub.size * 0.35)}" fill="${c.text}" font-size="${L.sub.size}" letter-spacing="4" text-anchor="end"${L.sub.attrs}>${escapeHtml(subline)}</text>` : ""}
+  ${corners ? `<path d="M${W - 66} 24h42v42M${W - 24} 140v42h-42" fill="none" stroke="${c.acc}" stroke-width="8"/>` : ""}
+  <rect y="178" width="${W}" height="32" fill="url(#ln)"/>
+  <rect y="210" width="${W}" height="10" fill="${c.acc}"/>
+</svg>`;
+  // Kurze blob-Adresse statt Data-URL: Logo und Schrift würden sonst bei jedem Etikett als langer Text im Dokument stehen
+  return URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+}
+
 const BRAND_SUB = "WERKZEUG & ZUBEHÖR";
 const manufacturers = {
   dewalt:    { name: "DeWalt" },
@@ -711,7 +779,9 @@ function getThemeBanner(mKey, themeKey, W) {
   if (!bannerCache[id]) {
     const t = m.bannerTitle || m.name;
     const sub = m.bannerSub || BRAND_SUB;
-    if (theme === "marke") bannerCache[id] = createBrandBannerSvg(hasKey(brandStyles, mKey) ? brandStyles[mKey] : brandStyles.neutral, W);
+    const cw = bannerThemes[theme].cw;
+    if (cw) bannerCache[id] = createCwBannerSvg(cw, m === manufacturers.neutral ? "" : t, sub, W);
+    else if (theme === "marke") bannerCache[id] = createBrandBannerSvg(hasKey(brandStyles, mKey) ? brandStyles[mKey] : brandStyles.neutral, W);
     else bannerCache[id] = theme === "anthrazit" ? createGraphiteBannerSvg(t, sub, W) : createWoodBannerSvg(t, sub, W);
   }
   return bannerCache[id];
@@ -1404,12 +1474,14 @@ function bannerCanvasWidth(dim, heightPct) {
 }
 
 const customBannerCache = new Map();
-function getCustomBanner(W) {
+function getCustomBanner(W, cw) {
   const spec = customBannerSpec || currentBannerSpec();
-  const key = JSON.stringify(spec) + "|" + W;
+  const key = JSON.stringify(spec) + "|" + W + "|" + (cw || "");
   if (!customBannerCache.has(key)) {
     if (customBannerCache.size > 50) customBannerCache.clear();
-    customBannerCache.set(key, generateCustomBannerSvg(spec, W));
+    customBannerCache.set(key, cw
+      ? createCwBannerSvg(cw, spec.text.trim() || "MEINE WERKSTATT", spec.sub, W)
+      : generateCustomBannerSvg(spec, W));
   }
   return customBannerCache.get(key);
 }
@@ -1423,7 +1495,8 @@ function buildLabelElement(itemData) {
   const isCustom = mKey === "custom";
   const brandKey = hasKey(manufacturers, mKey) ? mKey : "neutral";
   const brand = themeKey === "marke" ? (hasKey(brandStyles, brandKey) ? brandStyles[brandKey] : brandStyles.neutral) : null;
-  const config = isCustom ? manufacturers.custom : {
+  // Im CW-Look folgt auch das eigene Banner dem Banner-Stil, sonst seiner Farbpalette
+  const config = isCustom && !theme.cw ? manufacturers.custom : {
     name: manufacturers[brandKey].name,
     color: brand ? brand.bg : theme.color,
     icon: brand ? (brand.icon || brand.border) : theme.color,
@@ -1465,7 +1538,7 @@ function buildLabelElement(itemData) {
   const banner = document.createElement("div");
   banner.className = "banner";
   let activeBanner = config.banner;
-  if (isCustom) activeBanner = getCustomBanner(bannerW);
+  if (isCustom) activeBanner = getCustomBanner(bannerW, theme.cw);
 
   if (activeBanner) banner.style.backgroundImage = cssUrl(activeBanner);
   banner.style.height = `${bHeightPct}%`;
@@ -2485,14 +2558,14 @@ function applyZoom() {
   sheetViewport.style.height = "";
   sheetViewport.classList.toggle("fit", zoomMode === "fit");
   const first = sheet.querySelector(".label");
+  const pad = getComputedStyle(sheetViewport);
+  const avail = sheetViewport.clientWidth - parseFloat(pad.paddingLeft) - parseFloat(pad.paddingRight);
   let z = 1;
   if (zoomMode === "fit" && first) {
-    const avail = sheetViewport.clientWidth - 8;
-    const needed = first.offsetWidth + 16;
-    z = Math.min(1, avail / needed);
+    z = Math.min(1, avail / first.offsetWidth);
   }
   if (z < 0.999) {
-    sheet.style.width = sheetViewport.clientWidth / z + "px";
+    sheet.style.width = avail / z + 1 + "px"; // 1 px gegen Rundungsfehler, sonst bricht das erste Etikett um
     sheet.style.transform = `scale(${z.toFixed(4)})`;
     sheetViewport.style.height = Math.ceil(sheet.offsetHeight * z) + 16 + "px";
   }

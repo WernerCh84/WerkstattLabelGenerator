@@ -15,7 +15,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="WerkstattLabel">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
-<title>WerkstattLabelGenerator v4.1</title>
+<title>WerkstattLabelGenerator v4.2</title>
 <script src="js/theme.js"></script>
 <link rel="stylesheet" href="css/app.css">
 <style id="pageStyle"></style>
@@ -153,8 +153,13 @@ Gürtelhaken &amp; Koffer-Einlage</textarea>
       <option value="holz" selected>Holz (Werkbank Eiche)</option>
       <option value="anthrazit">Anthrazit (modern)</option>
       <option value="marke">Marken-Stil (Herstellerfarben)</option>
+      <optgroup label="CW-Look mit deinem Logo">
+        <option value="cw">CW Manufaktur (Blau)</option>
+        <option value="cw-druck">CW 3D Druck Werkstatt (Orange)</option>
+        <option value="cw-laser">CW Laser Werkstatt (Rot)</option>
+      </optgroup>
     </select></label>
-    <p>Holz und Anthrazit zeigen den Hersteller als Text. „Marken-Stil“ nutzt Farben, Schrift und Gestaltung des Herstellers.</p>
+    <p>Holz, Anthrazit und der CW-Look zeigen den Hersteller als Text. „Marken-Stil“ nutzt Farben, Schrift und Gestaltung des Herstellers. Im CW-Look steht bei „Neutral (Werkstatt)“ dein eigener Name auf dem Banner.</p>
 
     <h3>Werkzeugbild</h3>
     <div class="row"><label class="btn go">Bild wählen oder aufnehmen<input type="file" id="photoUpload" accept="image/*"></label></div>
@@ -168,7 +173,7 @@ Gürtelhaken &amp; Koffer-Einlage</textarea>
     <label class="c">Schnittmarken<input type="checkbox" id="toggleCutMarks"></label>
 
     <h3>Eigenes Banner</h3>
-    <p>Eigener Firmenname mit Farbpalette. Zurück geht’s über die Hersteller-Auswahl oben.</p>
+    <p>Eigener Text mit Farbpalette. Im CW-Look gelten dessen Farben und Schrift. Zurück geht’s über die Hersteller-Auswahl oben.</p>
     <label class="f wide">Haupttext / Firma<input type="text" id="customBannerText" value="MEINE WERKSTATT" placeholder="z. B. BAUER HOLZBAU"></label>
     <label class="f wide">Untertitel<input type="text" id="customBannerSub" value="PROFI INVENTAR" placeholder="z. B. MASCHINEN &amp; GERÄTE"></label>
     <label class="f wide">Farbpalette<select id="customBannerPalette">
@@ -311,6 +316,7 @@ Gürtelhaken &amp; Koffer-Einlage</textarea>
 
 <div id="toastContainer" class="toast-container" role="status" aria-live="polite"></div>
 
+<script src="js/cw-marke.js"></script>
 <script src="js/app.js"></script>
 
 </body>

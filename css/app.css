@@ -308,6 +308,9 @@ dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 16px}d
 .theme-holz         { border-color: #7a4a1f; }
 .theme-anthrazit    { border-color: #2b2f36; }
 .theme-marke         { border-color: #334155; }
+.theme-cw            { border-color: #1a83bd; }
+.theme-cw-druck      { border-color: #c24c08; }
+.theme-cw-laser      { border-color: #bd211a; }
 .theme-marke.brand-dewalt     { border-color: #febd17; }
 .theme-marke.brand-bosch      { border-color: #005691; }
 .theme-marke.brand-milwaukee  { border-color: #db011c; }
@@ -348,6 +351,8 @@ dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 16px}d
 -------------------------------------- */
 @media print {
   @page { margin: 8mm; }
+  /* Ohne diese Zeile druckt der Browser in der dunklen Ansicht den Seitenrand schwarz */
+  :root, :root[data-theme] { color-scheme: light !important; }
   html, body { background: #fff !important; background-image: none !important; color: #000 !important; height: auto !important; overflow: visible !important; margin: 0 !important; }
   #top, #head, aside, #more-info, #tool, .pvhead, .editbar, .sheethead, .table-wrap, .update-bar, .toast-container, dialog { display: none !important; }
   #main-workspace { display: block !important; height: auto !important; min-height: 0 !important; margin: 0 !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; background: none !important; overflow: visible !important; }
