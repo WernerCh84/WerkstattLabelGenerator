@@ -137,6 +137,7 @@ dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 16px}d
 #main-workspace{display:flex;flex-direction:column;height:auto;min-height:0;margin:10px 12px 16px;overflow:visible}.stage{order:-1;overflow:visible;border-radius:12px 12px 0 0}aside{border:0}#tabs{margin:0 8px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.ui #tabs button{flex:1 0 auto;padding-inline:8px;font-size:15px}#panel{padding:16px}#bar{position:sticky;bottom:0;z-index:10;padding:10px 16px;border-radius:0 0 12px 12px}
 #more-info{grid-template-columns:minmax(0,1fr);margin:0 12px 24px;padding:20px 16px}.sheet-viewport{padding:10px 12px 12px}.table-wrap{margin:0 12px 16px}.sheethead,.pvhead,#tool{padding-inline:12px}}
 @media(max-width:900px){#csvBar[hidden]~.sheethead,#csvBar[hidden]~.table-wrap{display:none}}
+@media(max-width:380px){#bar{padding-inline:10px}#bar button{font-size:14px;padding-inline:9px;white-space:nowrap}}
 @media(max-width:520px){.brand img{height:32px}.brand b{font-size:15px}.brand{gap:8px}#top{gap:6px 8px}#hist{gap:4px}#hist button{min-width:36px;padding-inline:6px}.ui #tabs button{padding-inline:6px;font-size:14px}label.f,label.c{grid-template-columns:minmax(0,1fr) 140px}label.wide{grid-template-columns:minmax(0,1fr)}label.r{grid-template-columns:minmax(0,1fr) 120px 44px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 
@@ -327,6 +328,18 @@ dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 16px}d
 .theme-marke.brand-stanley    { border-color: #111111; }
 .theme-marke.brand-neutral    { border-color: #334155; }
 .template-custom    { border-color: #ffc107; }
+
+/* Etikett-Hintergrund Anthrazit: weiße Schrift, Bild und QR-Code behalten ein helles Feld (sonst nicht scannbar) */
+.label-dark { background: #262b31; color: #fff; }
+.label-dark .title { color: #fff; }
+.label-dark .items { color: #f1f4f7; }
+.label-dark .inventory { background: #fff; color: #14181c; }
+.label-dark .category { background: #46505b; color: #fff; }
+.label-dark .box-badge { color: #e3e8ed; border-color: #6b7681; }
+.label-dark .photo-wrap { border-color: #f8fafc; }
+.label-dark .qr-wrap { border-left-color: #6b7681; }
+.label-dark .qr { border-radius: 1.2mm; }
+.label-dark .qr-caption { color: #fff; margin-top: 1mm; }
 
 /* --------------------------------------
    v3.3: Skalierung kleiner Formate

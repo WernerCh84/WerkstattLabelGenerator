@@ -9,6 +9,8 @@ const APP_SHELL = [
   "./js/app.js",
   "./js/theme.js",
   "./js/cw-marke.js",
+  "./js/banner-schriften.js",
+  "./js/banner-marken.js",
   "./manifest.webmanifest",
   "./icons/cw-logo.png",
   "./icons/cw-hero.webp",

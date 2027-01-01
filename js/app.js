@@ -52,6 +52,8 @@ let factsReady = false;
 // DOM Referenzen
 const manufacturer = document.getElementById("manufacturer");
 const bannerTheme = document.getElementById("bannerTheme");
+const bannerFont = document.getElementById("bannerFont");
+const labelBg = document.getElementById("labelBg");
 const optCustomBrand = document.getElementById("optCustomBrand");
 const boxType = document.getElementById("boxType");
 const customWidth = document.getElementById("customWidth");
@@ -438,23 +440,25 @@ function generateCustomBannerSvg(spec, W) {
     letterSpacing = 4;
     charFactor = 0.62;
   }
+  const F = titleFont(hasKey(BANNER_FONTS, sStyle) ? sStyle : "auto", tText, 99, {
+    size: 124, spacing: letterSpacing, cf: charFactor, attrs: `font-family="${fontFamily}" font-weight="900"` });
 
   // Untertitel zuerst, der Haupttext bekommt den Rest der Breite
   const L = layoutBannerTexts(W, W - 45 - 50,
-    { text: tText, size: 124, spacing: letterSpacing, cf: charFactor },
+    { text: tText, size: F.size, spacing: F.spacing, cf: F.cf },
     { text: sText, size: 44, spacing: 3, cf: 0.66, gap: 70 });
   const main = L.main;
   const sub = L.sub;
   const showSub = L.showSub;
 
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} 220" width="${W}" height="220">
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} 220" width="${W}" height="220">${F.defs}
     <rect width="${W}" height="220" fill="${pal.bg}"/>
     <polygon points="${W - 300},0 ${W},0 ${W},220 ${W - 390},220" fill="${pal.accent}" opacity="0.25"/>
     <rect x="0" y="198" width="${W}" height="22" fill="${pal.accent}"/>
-    <text x="50" y="${Math.round(99 + main.size * 0.36)}" fill="${pal.fg}" font-family="${fontFamily}" font-weight="900" font-size="${main.size}" letter-spacing="${letterSpacing}"${main.attrs}>${escapeHtml(tText)}</text>
+    <text x="50" y="${F.y(main.size)}" fill="${pal.fg}" ${F.attrs} font-size="${main.size}" letter-spacing="${F.spacing}"${main.attrs}>${escapeHtml(tText)}</text>
     ${showSub ? `<text x="${W - 45}" y="${Math.round(99 + sub.size * 0.36)}" fill="${pal.fg}" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="${sub.size}" letter-spacing="3" text-anchor="end" opacity="0.9"${sub.attrs}>${escapeHtml(sText)}</text>` : ""}
   </svg>`;
-  return "data:image/svg+xml;utf8," + encodeURIComponent(svg);
+  return F.url(svg);
 }
 
 applyCustomBannerBtn.addEventListener("click", function() {
@@ -499,14 +503,27 @@ function svgDataUrl(svg) {
   return "data:image/svg+xml;utf8," + encodeURIComponent(svg);
 }
 
+// Schrift des Haupttextes: "auto" behält die Schrift des Stils, sonst eine eingebettete aus js/banner-schriften.js
+function titleFont(fontKey, text, cy, std) {
+  if (!hasKey(BANNER_FONTS, fontKey)) {
+    return Object.assign({}, std, { defs: "", url: svgDataUrl, y: (size) => Math.round(cy + size * 0.36) });
+  }
+  return {
+    size: Math.round(88 / (BANNER_FONTS[fontKey].cap / 100)), spacing: 1, cf: bannerCharFactor(fontKey, text),
+    attrs: bannerFontAttrs(fontKey), defs: `<style>${bannerFontCss([fontKey])}</style>`,
+    url: svgBlobUrl, y: (size) => bannerBaseline(fontKey, cy, size)
+  };
+}
+
 // Entwurf A: Eichenholz mit eingebrannter Schrift, Sägeblatt und Stahllineal
-function createWoodBannerSvg(titleText, subText, W) {
+function createWoodBannerSvg(titleText, subText, W, fontKey) {
   W = Math.round(W || 1200);
+  const F = titleFont(fontKey, titleText, 95, { size: 120, spacing: 3, cf: 0.72, attrs: `font-family="Georgia, Times New Roman, serif" font-weight="700"` });
   const seed = bannerSeed(titleText);
   const showSaw = W >= 900;
   const textEnd = showSaw ? W - 200 : W - 40;
   const L = layoutBannerTexts(W, textEnd - 56,
-    { text: titleText, size: 120, spacing: 3, cf: 0.72 },
+    { text: titleText, size: F.size, spacing: F.spacing, cf: F.cf },
     { text: subText, size: 40, spacing: 4, cf: 0.68, gap: 60 });
   const main = L.main;
   const sub = L.sub;
@@ -519,7 +536,7 @@ function createWoodBannerSvg(titleText, subText, W) {
     const h = i % 10 === 0 ? 16 : (i % 5 === 0 ? 11 : 6);
     return `<rect x="${10 + i * 10}" y="192" width="1.6" height="${h}" fill="#374151"/>`;
   }).join("");
-  return svgDataUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} 220" width="${W}" height="220">
+  return F.url(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} 220" width="${W}" height="220">${F.defs}
   <defs>
     <filter id="g" x="0" y="0" width="100%" height="100%">
       <feTurbulence type="fractalNoise" baseFrequency="0.0035 0.09" numOctaves="3" seed="${seed}"/>
@@ -535,7 +552,7 @@ function createWoodBannerSvg(titleText, subText, W) {
   <ellipse cx="${Math.round(W * 0.58)}" cy="62" rx="26" ry="9" fill="#6b3f1a" opacity="0.35"/>
   <rect width="${W}" height="190" fill="url(#v)"/>
   <rect width="${W}" height="3" fill="#f0c98f" opacity="0.6"/>
-  <text x="56" y="${Math.round(95 + main.size * 0.36)}" fill="#3b1f0b" opacity="0.95" font-family="Georgia, Times New Roman, serif" font-weight="700" font-size="${main.size}" letter-spacing="3"${main.attrs}>${escapeHtml(titleText)}</text>
+  <text x="56" y="${F.y(main.size)}" fill="#3b1f0b" opacity="0.95" ${F.attrs} font-size="${main.size}" letter-spacing="${F.spacing}"${main.attrs}>${escapeHtml(titleText)}</text>
   ${showSub ? `<text x="${textEnd}" y="${Math.round(95 + sub.size * 0.36)}" fill="#3b1f0b" opacity="0.88" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="${sub.size}" letter-spacing="4" text-anchor="end"${sub.attrs}>${escapeHtml(subText)}</text>` : ""}
   ${showSaw ? `<g transform="translate(${W - 110},95)" fill="none" stroke="#3b1f0b" stroke-width="6" stroke-linecap="round" opacity="0.85">
     <circle r="54"/><circle r="9" fill="#3b1f0b"/>${teeth}
@@ -547,10 +564,11 @@ function createWoodBannerSvg(titleText, subText, W) {
 }
 
 // Entwurf B: komplett Anthrazit mit Bernstein-Akzent und Maßband-Skala
-function createGraphiteBannerSvg(titleText, subText, W) {
+function createGraphiteBannerSvg(titleText, subText, W, fontKey) {
   W = Math.round(W || 1200);
+  const F = titleFont(fontKey, titleText, 108, { size: 128, spacing: 2, cf: 0.66, attrs: `font-family="Segoe UI, Arial, sans-serif" font-weight="800"` });
   const L = layoutBannerTexts(W, W - 40 - 70,
-    { text: titleText, size: 128, spacing: 2, cf: 0.66 },
+    { text: titleText, size: F.size, spacing: F.spacing, cf: F.cf },
     { text: subText, size: 44, spacing: 4, cf: 0.68, gap: 150 });
   const main = L.main;
   const sub = L.sub;
@@ -561,7 +579,7 @@ function createGraphiteBannerSvg(titleText, subText, W) {
     const h = i % 10 === 0 ? 16 : (i % 5 === 0 ? 11 : 6);
     return `<rect x="${tickStart + i * 9}" y="${210 - h}" width="2" height="${h}" fill="#f0a830" opacity="0.5"/>`;
   }).join("");
-  return svgDataUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} 220" width="${W}" height="220">
+  return F.url(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} 220" width="${W}" height="220">${F.defs}
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2b2f36"/><stop offset="1" stop-color="#1b1e23"/></linearGradient>
     <linearGradient id="sh" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.06"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
@@ -571,118 +589,11 @@ function createGraphiteBannerSvg(titleText, subText, W) {
   <rect x="${Math.max(0, W - 500)}" width="${Math.min(W, 500)}" height="220" fill="url(#dots)"/>
   <rect width="${W}" height="110" fill="url(#sh)"/>
   <rect x="0" y="0" width="14" height="220" fill="#f0a830"/>
-  <text x="70" y="${Math.round(108 + main.size * 0.36)}" fill="#f8fafc" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="${main.size}" letter-spacing="2"${main.attrs}>${escapeHtml(titleText)}</text>
+  <text x="70" y="${F.y(main.size)}" fill="#f8fafc" ${F.attrs} font-size="${main.size}" letter-spacing="${F.spacing}"${main.attrs}>${escapeHtml(titleText)}</text>
   ${showSub ? `<rect x="${Math.round(W - 40 - sub.width - 110)}" y="${Math.round(108 - 4)}" width="80" height="8" rx="3" fill="#f0a830"/>
   <text x="${W - 40}" y="${Math.round(108 + sub.size * 0.36)}" fill="#f0a830" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="${sub.size}" letter-spacing="4" text-anchor="end"${sub.attrs}>${escapeHtml(subText)}</text>` : ""}
   ${ticks}
   <rect y="216" width="${W}" height="4" fill="#f0a830"/>
-</svg>`);
-}
-
-// Marken-Stil: Herstellerfarben, Schriftcharakter und typische Gestaltung (nur Eigengebrauch)
-const BRAND_FONTS = {
-  heavy: { family: "'Arial Black', 'Helvetica Neue', Arial, sans-serif", weight: 900, cf: 0.84 },
-  bold:  { family: "'Segoe UI', 'Helvetica Neue', Arial, sans-serif", weight: 800, cf: 0.70 },
-  wide:  { family: "Verdana, 'Segoe UI', Arial, sans-serif", weight: 700, cf: 0.80 },
-  round: { family: "'Trebuchet MS', 'Segoe UI', Arial, sans-serif", weight: 800, cf: 0.64 }
-};
-const brandStyles = {
-  dewalt:    { title: "DEWALT",    sub: "GUARANTEED TOUGH",    bg: "#febd17", fg: "#111111", accent: "#111111", subColor: "#111111", border: "#febd17", icon: "#111111", font: "heavy", italic: true,  deco: "hazard" },
-  bosch:     { title: "BOSCH",     sub: "PROFESSIONAL",        bg: "#005691", fg: "#ffffff", accent: "#e30613", subColor: "#ffffff", border: "#005691", font: "bold",  italic: false, deco: "slash", badge: true },
-  milwaukee: { title: "MILWAUKEE", sub: "HEAVY DUTY",          bg: "#db011c", fg: "#ffffff", accent: "#111111", subColor: "#ffffff", border: "#db011c", font: "heavy", italic: true,  deco: "slash", badge: true },
-  makita:    { title: "MAKITA",    sub: "LXT / XGT SYSTEM",    bg: "#008290", fg: "#ffffff", accent: "#e30613", subColor: "#ffffff", border: "#008290", font: "wide",  italic: true,  deco: "bar" },
-  festool:   { title: "FESTOOL",   sub: "SYSTAINER³ SYSTEM",   bg: "#25282c", fg: "#ffffff", accent: "#78be20", subColor: "#78be20", border: "#78be20", icon: "#4d8f12", font: "bold", italic: false, deco: "bar" },
-  tanos:     { title: "TANOS",     sub: "SYSTAINER® SYSTEMS",  bg: "#2b2e34", fg: "#ffffff", accent: "#009fe3", subColor: "#009fe3", border: "#009fe3", font: "bold",  italic: false, deco: "bar" },
-  bott:      { title: "bott",      sub: "VARIO3 WORKSPACE",    bg: "#005596", fg: "#ffffff", accent: "#e30613", subColor: "#ffffff", border: "#005596", font: "round", italic: false, deco: "bar", cf: 0.62 },
-  sortimo:   { title: "SORTIMO",   sub: "L-BOXX / T-BOXX",     bg: "#004990", fg: "#ffffff", accent: "#ffd200", subColor: "#ffd200", border: "#004990", font: "heavy", italic: false, deco: "slash" },
-  metabo:    { title: "METABO",    sub: "CAS CORDLESS SYSTEM", bg: "#127a43", fg: "#ffffff", accent: "#111111", subColor: "#ffffff", border: "#127a43", font: "heavy", italic: true,  deco: "slash" },
-  wera:      { title: "Wera",      sub: "BE A TOOL REBEL",     bg: "#141414", fg: "#ffffff", accent: "#8cc63f", subColor: "#141414", border: "#8cc63f", icon: "#4f8a16", font: "heavy", italic: true, deco: "rebel", cf: 0.8 },
-  knipex:    { title: "KNIPEX",    sub: "DIE ZANGENMARKE",     bg: "#e30613", fg: "#ffffff", accent: "#111111", subColor: "#ffffff", border: "#e30613", font: "heavy", italic: false, deco: "bar" },
-  fischer:   { title: "fischer",   sub: "BEFESTIGUNGSSYSTEME", bg: "#f3f3f3", fg: "#ffffff", accent: "#e3000f", subColor: "#3c3c3c", border: "#e3000f", font: "heavy", italic: false, deco: "box", cf: 0.68, spacing: -2, boxFill: "#e3000f", boxText: "#ffffff", boxStroke: false, boxRx: 4 },
-  bessey:    { title: "BESSEY",    sub: "SPANNTECHNIK",        bg: "#c8102e", fg: "#ffffff", accent: "#111111", subColor: "#ffffff", border: "#c8102e", font: "heavy", italic: true,  deco: "slash", badge: true },
-  stanley:   { title: "STANLEY",   sub: "FATMAX PRO-STACK",    bg: "#fedb00", fg: "#111111", accent: "#111111", subColor: "#111111", border: "#111111", icon: "#111111", font: "heavy", italic: false, deco: "box" },
-  neutral:   { title: "WERKSTATT", sub: "INVENTAR & LAGER",    bg: "#334155", fg: "#ffffff", accent: "#ffc107", subColor: "#ffc107", border: "#334155", font: "bold",  italic: false, deco: "bar" }
-};
-
-function createBrandBannerSvg(b, W) {
-  W = Math.round(W || 1200);
-  const F = BRAND_FONTS[b.font] || BRAND_FONTS.bold;
-  const deco = b.deco;
-  const cy = deco === "hazard" ? 92 : 104;
-  const titleX = deco === "slash" ? 128 : (deco === "box" ? 40 : 56);
-  const boxPad = deco === "box" ? 34 : 0;
-  const badgePad = b.badge ? 26 : 0;
-  const spacing = typeof b.spacing === "number" ? b.spacing : 2;
-  const panelPad = deco === "rebel" ? 60 : 0;
-  const L = layoutBannerTexts(W, W - 44 - titleX - boxPad * 2 - panelPad,
-    { text: b.title, size: deco === "box" ? 112 : (deco === "rebel" ? 140 : 128), spacing: spacing, cf: b.cf || F.cf },
-    { text: b.sub, size: 44, spacing: 3, cf: 0.68, gap: 70 + badgePad * 2 + panelPad });
-  const sub = L.sub;
-  // Ohne Slogan bleibt beim Rebel-Panel rechts ein schmaler Streifen: Titel endet davor
-  const main = deco === "rebel" && !L.showSub
-    ? fitBannerText(b.title, 140, spacing, b.cf || F.cf, Math.max(160, W - 200 - titleX), 0.45)
-    : L.main;
-  // Im Kasten muss der Schriftzug exakt passen, egal welche Schrift das Gerät hat
-  if (deco === "box" && !main.attrs) main.attrs = ` textLength="${Math.round(main.width)}" lengthAdjust="spacingAndGlyphs"`;
-  const italic = b.italic ? ` font-style="italic"` : "";
-  const textAttrs = `font-family="${F.family}" font-weight="${F.weight}"${italic}`;
-  const subX = W - 44 - badgePad;
-
-  let decoBack = "";
-  let decoFront = "";
-  if (deco === "hazard") {
-    decoBack = `<pattern id="hz" width="34" height="34" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="17" height="34" fill="${b.accent}"/></pattern>`;
-    decoFront = `<rect y="0" width="${W}" height="8" fill="${b.accent}"/>
-  <rect y="180" width="${W}" height="40" fill="url(#hz)"/>
-  <rect y="176" width="${W}" height="5" fill="${b.accent}"/>`;
-  } else if (deco === "slash") {
-    decoFront = `<polygon points="0,0 82,0 36,220 0,220" fill="${b.accent}"/>
-  <polygon points="96,0 112,0 66,220 50,220" fill="${b.accent}" opacity="0.65"/>
-  <rect y="208" width="${W}" height="12" fill="${b.accent}"/>`;
-  } else if (deco === "box") {
-    const bw = Math.round(main.width + boxPad * 2);
-    const bh = Math.round(main.size * 0.95 + 36);
-    const by = Math.round(cy - bh / 2);
-    decoFront = `<rect x="${titleX}" y="${by}" width="${bw}" height="${bh}" rx="${b.boxRx || 10}" fill="${b.boxFill || b.accent}"/>
-  ${b.boxStroke === false ? "" : `<rect x="${titleX + 7}" y="${by + 7}" width="${bw - 14}" height="${bh - 14}" rx="6" fill="none" stroke="${b.bg}" stroke-width="3"/>`}
-  <rect y="210" width="${W}" height="10" fill="${b.accent}"/>`;
-  } else if (deco === "rebel") {
-    // Wabenmuster (Bit-Sechskant), schräges Signal-Panel rechts mit dem Slogan
-    const hex = (x, y) => `M${x} ${y - 26}L${x + 22.5} ${y - 13}L${x + 22.5} ${y + 13}L${x} ${y + 26}L${x - 22.5} ${y + 13}L${x - 22.5} ${y - 13}Z`;
-    decoBack = `<pattern id="hx" width="45" height="78" patternUnits="userSpaceOnUse"><path d="${[[22.5, 26], [0, 65], [45, 65], [0, -13], [45, -13]].map((c) => hex(c[0], c[1])).join("")}" fill="none" stroke="${b.accent}" stroke-width="2" stroke-opacity="0.16"/></pattern>
-    <linearGradient id="hf" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000" stop-opacity="0.55"/><stop offset="0.6" stop-color="#000" stop-opacity="0"/></linearGradient>`;
-    const x0 = Math.round(L.showSub ? subX - sub.width - 50 : W - 100);
-    decoFront = `<rect width="${W}" height="220" fill="url(#hx)"/>
-  <rect width="${W}" height="220" fill="url(#hf)"/>
-  <polygon points="${x0 - 30},0 ${x0 - 16},0 ${x0 - 62},220 ${x0 - 76},220" fill="${b.accent}"/>
-  <polygon points="${x0 + 6},0 ${W},0 ${W},220 ${x0 - 40},220" fill="${b.accent}"/>
-  <rect x="0" y="0" width="12" height="220" fill="${b.accent}"/>
-  <rect x="${titleX}" y="${Math.round(cy + main.size * 0.36 + 16)}" width="${Math.round(Math.min(main.width, x0 - 90 - titleX) * 0.55)}" height="8" fill="${b.accent}"/>`;
-  } else {
-    decoFront = `<rect x="0" y="0" width="16" height="220" fill="${b.accent}"/>
-  <rect y="202" width="${W}" height="18" fill="${b.accent}"/>`;
-  }
-
-  const titleFill = deco === "box" ? (b.boxText || b.bg) : b.fg;
-  let subSvg = "";
-  if (L.showSub) {
-    if (b.badge) {
-      const bh = Math.round(sub.size + 26);
-      subSvg += `<rect x="${Math.round(subX - sub.width - badgePad)}" y="${Math.round(cy - bh / 2)}" width="${Math.round(sub.width + badgePad * 2)}" height="${bh}" rx="8" fill="${b.accent}"/>`;
-    }
-    subSvg += `<text x="${Math.round(subX)}" y="${Math.round(cy + sub.size * 0.36)}" fill="${b.subColor}" font-family="'Segoe UI', Arial, sans-serif" font-weight="800" font-size="${sub.size}" letter-spacing="3" text-anchor="end"${sub.attrs}>${escapeHtml(b.sub)}</text>`;
-  }
-
-  return svgDataUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} 220" width="${W}" height="220">
-  <defs>
-    <linearGradient id="sh" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.16"/><stop offset="0.55" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.12"/></linearGradient>
-    ${decoBack}
-  </defs>
-  <rect width="${W}" height="220" fill="${b.bg}"/>
-  <rect width="${W}" height="220" fill="url(#sh)"/>
-  ${decoFront}
-  <text x="${titleX + boxPad}" y="${Math.round(cy + main.size * 0.36)}" fill="${titleFill}" ${textAttrs} font-size="${main.size}" letter-spacing="${spacing}"${main.attrs}>${escapeHtml(b.title)}</text>
-  ${subSvg}
 </svg>`);
 }
 
@@ -693,19 +604,11 @@ const cwStyles = {
   druck:      { title: "3D DRUCK WERKSTATT", sub: "INVENTAR & LAGER",            acc: "#ff7a1a", text: "#ff9d57" },
   laser:      { title: "LASER WERKSTATT",    sub: "INVENTAR & LAGER",            acc: "#ff3b30", text: "#ff8379" }
 };
-const cwCharWidth = new Map();
-CW_MARKE.breiten.forEach(([w, chars]) => Array.from(chars).forEach((c) => cwCharWidth.set(c, w / 100)));
-
-// Mittlere Zeichenbreite eines Textes in der Überschrift-Schrift
-function cwCharFactor(text) {
-  let sum = 0;
-  for (let i = 0; i < text.length; i++) sum += cwCharWidth.get(text[i]) || 0.85;
-  return text.length ? sum / text.length : 0.75;
-}
 
 // Ohne titleText entsteht das Banner der eigenen Werkstatt
-function createCwBannerSvg(area, titleText, subText, W) {
+function createCwBannerSvg(area, titleText, subText, W, fontKey) {
   W = Math.round(W || 1200);
+  const f = hasKey(BANNER_FONTS, fontKey) ? fontKey : "cw";
   const c = cwStyles[area];
   const own = !titleText;
   const logo = CW_MARKE.logos[area];
@@ -722,16 +625,16 @@ function createCwBannerSvg(area, titleText, subText, W) {
   const titleX = narrow ? 36 : 36 + logoW + 44;
   const end = corners ? W - 92 : W - 36;
   const L = layoutBannerTexts(W, end - titleX,
-    { text: title, size: 112, spacing: 1, cf: cwCharFactor(title) },
-    { text: subline, size: 42, spacing: 4, cf: cwCharFactor(subline), gap: 80 });
+    { text: title, size: Math.round(78 / (BANNER_FONTS[f].cap / 100)), spacing: 1, cf: bannerCharFactor(f, title) },
+    { text: subline, size: 42, spacing: 4, cf: bannerCharFactor("cw", subline), gap: 80 });
   // Wie in der Titelkarte der Apps: bei mehreren Wörtern ist das erste farbig
   const cut = title.indexOf(" ");
   const titleSvg = cut > 0
     ? `<tspan fill="${c.text}">${escapeHtml(title.slice(0, cut))}</tspan>${escapeHtml(title.slice(cut))}`
     : escapeHtml(title);
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} 220" width="${W}" height="220">
+  return svgBlobUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} 220" width="${W}" height="220">
   <defs>
-    <style>@font-face{font-family:"CW";font-weight:800;src:url(${CW_MARKE.font}) format("woff2")}text{font-family:"CW","Arial Black",Arial,sans-serif;font-weight:800}</style>
+    <style>${bannerFontCss([f, "cw"])}</style>
     <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d2833"/><stop offset="1" stop-color="#10161c"/></linearGradient>
     <pattern id="gr" width="44" height="44" patternUnits="userSpaceOnUse"><path d="M44 0H0V44" fill="none" stroke="#fff" stroke-width="2" stroke-opacity="0.07"/></pattern>
     <radialGradient id="gl"><stop offset="0" stop-color="${c.acc}" stop-opacity="0.34"/><stop offset="1" stop-color="${c.acc}" stop-opacity="0"/></radialGradient>
@@ -741,14 +644,12 @@ function createCwBannerSvg(area, titleText, subText, W) {
   <rect width="${W}" height="220" fill="url(#gr)"/>
   ${showLogo ? `<ellipse cx="${logoX + logoW / 2}" cy="${cy}" rx="${Math.round(logoW * 0.85)}" ry="150" fill="url(#gl)"/>
   <image x="${logoX}" y="${cy - logoH / 2}" width="${logoW}" height="${logoH}" href="${logo.src}"/>` : ""}
-  ${narrow && own ? "" : `<text x="${titleX}" y="${Math.round(cy + L.main.size * 0.35)}" fill="#f4f8fb" font-size="${L.main.size}" letter-spacing="1"${L.main.attrs}>${titleSvg}</text>`}
-  ${L.showSub && !narrow ? `<text x="${end}" y="${Math.round(cy + L.sub.size * 0.35)}" fill="${c.text}" font-size="${L.sub.size}" letter-spacing="4" text-anchor="end"${L.sub.attrs}>${escapeHtml(subline)}</text>` : ""}
+  ${narrow && own ? "" : `<text x="${titleX}" y="${bannerBaseline(f, cy, L.main.size)}" fill="#f4f8fb" ${bannerFontAttrs(f)} font-size="${L.main.size}" letter-spacing="1"${L.main.attrs}>${titleSvg}</text>`}
+  ${L.showSub && !narrow ? `<text x="${end}" y="${bannerBaseline("cw", cy, L.sub.size)}" fill="${c.text}" ${bannerFontAttrs("cw")} font-size="${L.sub.size}" letter-spacing="4" text-anchor="end"${L.sub.attrs}>${escapeHtml(subline)}</text>` : ""}
   ${corners ? `<path d="M${W - 66} 24h42v42M${W - 24} 140v42h-42" fill="none" stroke="${c.acc}" stroke-width="8"/>` : ""}
   <rect y="178" width="${W}" height="32" fill="url(#ln)"/>
   <rect y="210" width="${W}" height="10" fill="${c.acc}"/>
-</svg>`;
-  // Kurze blob-Adresse statt Data-URL: Logo und Schrift würden sonst bei jedem Etikett als langer Text im Dokument stehen
-  return URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+</svg>`);
 }
 
 const BRAND_SUB = "WERKZEUG & ZUBEHÖR";
@@ -772,17 +673,17 @@ const manufacturers = {
 };
 
 const bannerCache = {};
-function getThemeBanner(mKey, themeKey, W) {
+function getThemeBanner(mKey, themeKey, W, fontKey) {
   const m = hasKey(manufacturers, mKey) ? manufacturers[mKey] : manufacturers.neutral;
   const theme = hasKey(bannerThemes, themeKey) ? themeKey : "holz";
-  const id = `${theme}|${mKey}|${W}`;
+  const id = `${theme}|${mKey}|${W}|${fontKey || "auto"}`;
   if (!bannerCache[id]) {
     const t = m.bannerTitle || m.name;
     const sub = m.bannerSub || BRAND_SUB;
     const cw = bannerThemes[theme].cw;
-    if (cw) bannerCache[id] = createCwBannerSvg(cw, m === manufacturers.neutral ? "" : t, sub, W);
-    else if (theme === "marke") bannerCache[id] = createBrandBannerSvg(hasKey(brandStyles, mKey) ? brandStyles[mKey] : brandStyles.neutral, W);
-    else bannerCache[id] = theme === "anthrazit" ? createGraphiteBannerSvg(t, sub, W) : createWoodBannerSvg(t, sub, W);
+    if (cw) bannerCache[id] = createCwBannerSvg(cw, m === manufacturers.neutral ? "" : t, sub, W, fontKey);
+    else if (theme === "marke") bannerCache[id] = createBrandBannerSvg(hasKey(brandStyles, mKey) ? brandStyles[mKey] : brandStyles.neutral, W, fontKey);
+    else bannerCache[id] = theme === "anthrazit" ? createGraphiteBannerSvg(t, sub, W, fontKey) : createWoodBannerSvg(t, sub, W, fontKey);
   }
   return bannerCache[id];
 }
@@ -1337,6 +1238,8 @@ function collectSettings() {
   return {
     manufacturer: manufacturer.value,
     bannerTheme: bannerTheme.value,
+    bannerFont: bannerFont.value,
+    labelBg: labelBg.value,
     boxType: boxType.value,
     customWidth: customWidth.value,
     customHeight: customHeight.value,
@@ -1413,6 +1316,8 @@ function applySettings(data) {
   if (!data || typeof data !== "object") return;
   setSelect(manufacturer, data.manufacturer);
   setSelect(bannerTheme, data.bannerTheme);
+  setSelect(bannerFont, data.bannerFont);
+  setSelect(labelBg, data.labelBg);
   setFormat(data.boxType, data.customWidth, data.customHeight);
   setText(customBannerText, data.customBannerText);
   setText(customBannerSub, data.customBannerSub);
@@ -1474,13 +1379,13 @@ function bannerCanvasWidth(dim, heightPct) {
 }
 
 const customBannerCache = new Map();
-function getCustomBanner(W, cw) {
+function getCustomBanner(W, cw, fontKey) {
   const spec = customBannerSpec || currentBannerSpec();
-  const key = JSON.stringify(spec) + "|" + W + "|" + (cw || "");
+  const key = JSON.stringify(spec) + "|" + W + "|" + (cw ? cw + "|" + fontKey : "");
   if (!customBannerCache.has(key)) {
     if (customBannerCache.size > 50) customBannerCache.clear();
     customBannerCache.set(key, cw
-      ? createCwBannerSvg(cw, spec.text.trim() || "MEINE WERKSTATT", spec.sub, W)
+      ? createCwBannerSvg(cw, spec.text.trim() || "MEINE WERKSTATT", spec.sub, W, fontKey)
       : generateCustomBannerSvg(spec, W));
   }
   return customBannerCache.get(key);
@@ -1498,10 +1403,10 @@ function buildLabelElement(itemData) {
   // Im CW-Look folgt auch das eigene Banner dem Banner-Stil, sonst seiner Farbpalette
   const config = isCustom && !theme.cw ? manufacturers.custom : {
     name: manufacturers[brandKey].name,
-    color: brand ? brand.bg : theme.color,
+    color: brand ? brand.bg[1] : theme.color,
     icon: brand ? (brand.icon || brand.border) : theme.color,
     css: brand ? `${theme.css} brand-${hasKey(brandStyles, brandKey) ? brandKey : "neutral"}` : theme.css,
-    banner: getThemeBanner(brandKey, themeKey, bannerW)
+    banner: getThemeBanner(brandKey, themeKey, bannerW, bannerFont.value)
   };
 
   let sizeClass = "size-wide";
@@ -1518,6 +1423,7 @@ function buildLabelElement(itemData) {
 
   const label = document.createElement("div");
   label.className = `label ${config.css} ${sizeClass} ${cutClass}`.trim();
+  if (labelBg.value === "anthrazit") label.classList.add("label-dark");
   label.style.width = dim.widthCss;
   label.style.height = dim.heightCss;
 
@@ -1538,7 +1444,7 @@ function buildLabelElement(itemData) {
   const banner = document.createElement("div");
   banner.className = "banner";
   let activeBanner = config.banner;
-  if (isCustom) activeBanner = getCustomBanner(bannerW, theme.cw);
+  if (isCustom) activeBanner = getCustomBanner(bannerW, theme.cw, bannerFont.value);
 
   if (activeBanner) banner.style.backgroundImage = cssUrl(activeBanner);
   banner.style.height = `${bHeightPct}%`;
@@ -2046,6 +1952,9 @@ function renderSavedProjects() {
       setCategory(toText(p.category) || "Elektro");
       if (hasKey(manufacturers, p.manufacturer)) manufacturer.value = p.manufacturer;
       if (hasKey(bannerThemes, p.bannerTheme)) bannerTheme.value = p.bannerTheme;
+      // Projekte aus älteren Versionen kennen beides noch nicht: wie damals anzeigen
+      setSelect(bannerFont, p.bannerFont || "auto");
+      setSelect(labelBg, p.labelBg || "weiss");
       setFormat(p.boxType, p.customWidth, p.customHeight);
       items.value = toText(p.items);
       qrText.value = toText(p.qrText) || toText(p.inventory);
@@ -2079,6 +1988,8 @@ saveBtn.addEventListener("click", function () {
     category: category.value,
     manufacturer: manufacturer.value,
     bannerTheme: bannerTheme.value,
+    bannerFont: bannerFont.value,
+    labelBg: labelBg.value,
     boxType: boxType.value,
     customWidth: customWidth.value,
     customHeight: customHeight.value,
@@ -2376,7 +2287,7 @@ imageWidthRange.addEventListener("input", function () {
   refreshLabelsSoon();
 });
 
-[bannerTheme, bannerFitMode, imageFitMode, imageAlign].forEach((el) => {
+[bannerTheme, bannerFont, labelBg, bannerFitMode, imageFitMode, imageAlign].forEach((el) => {
   el.addEventListener("change", refreshLabels);
 });
 

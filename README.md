@@ -81,6 +81,8 @@ Die GitHub Actions im Workflow sind auf feste Commit-SHAs festgelegt. Dependabot
 | `css/app.css` | Gestaltung inkl. Druck-Layout |
 | `js/app.js` | Programmlogik, QR-Encoder, CSV-Import, Speicher |
 | `js/cw-marke.js` | CW-Logos und Überschrift-Schrift, eingebettet für die Banner im CW-Look |
+| `js/banner-marken.js` | Gestaltung der Markenbanner: Farben, Muster, Motive, Schrift je Marke |
+| `js/banner-schriften.js` | Banner-Schriften, eingebettet (Lizenzen: `fonts/BANNER-SCHRIFTEN.txt`) |
 | `js/theme.js` | Hell/Dunkel-Umschalter (läuft vor dem ersten Zeichnen) |
 | `fonts/` | Roboto und Montserrat (SIL Open Font License, über @fontsource) |
 | `manifest.webmanifest`, `icons/` | App-Name, Symbole, CW-Logo und Titelbild, Installationsdaten |
@@ -92,14 +94,19 @@ Unter **Aussehen → Banner-Stil** gibt es diese Stile:
 
 - **Holz (Werkbank Eiche)** und **Anthrazit (modern)**: eigene, markenneutrale Designs.
   Der Hersteller erscheint nur als schlichter Text.
-- **Marken-Stil (Herstellerfarben)**: das Banner nutzt Farben, Schriftcharakter und
-  typische Gestaltung des gewählten Herstellers (z. B. Gelb/Schwarz mit Warnstreifen,
-  Rot mit Schrägstreifen). Der Etikettenrahmen bekommt die Markenfarbe. Es werden keine
-  Original-Logos verwendet; die Schrift wird mit Systemschriften nachempfunden.
+- **Marken-Stil (Herstellerfarben)**: jede Marke mit eigenen Farben, Muster, Werkzeug-Motiv
+  und Schrift (z. B. Gelb/Schwarz mit Warnstreifen, Rot mit Blitz). Der Etikettenrahmen
+  bekommt die Markenfarbe. Es werden keine Original-Logos verwendet, alles ist selbst gezeichnet.
 - **CW-Look** in drei Farben: **CW Manufaktur (Blau)**, **CW 3D Druck Werkstatt (Orange)** und
   **CW Laser Werkstatt (Rot)**, mit dem passenden Logo, dunklem Raster und Leuchtlinie. Der
   Hersteller erscheint als Text; bei „Neutral“ steht der eigene Name auf dem Banner, bei
   „Eigenes Banner“ der dort eingetragene Text. Logos: CW Manufaktur, keine freie Nutzung.
+
+Mit **Banner-Schrift** lässt sich für jeden Stil eine andere Schrift wählen. Das eigene Banner hat
+dafür eine eigene Auswahl (**Schriftstil**); im CW-Look gilt auch dort die Banner-Schrift.
+
+**Etikett-Hintergrund**: Weiß mit schwarzer Schrift oder Anthrazit mit weißer Schrift. Bild und
+QR-Code behalten immer ein helles Feld, damit der Code scannbar bleibt.
 
 Der Marken-Stil ist für den privaten Eigengebrauch gedacht. Alle genannten Marken gehören
 ihren jeweiligen Inhabern; die App steht in keiner Verbindung zu ihnen.
